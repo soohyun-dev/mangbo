@@ -1,11 +1,19 @@
 /**
- * M0 판정 벤치: 작은 로컬 모델이 "좁은 질문 + 만장일치 투표"로 믿을 만한 판정을 하는지 측정한다.
- * 사용: node packages/eval/m0/run.ts [모델...] [--votes=3] [--challenges=0] [--runs=1] [--no-detectors]
+ * 판정 벤치: 작은 로컬 모델이 "좁은 질문 + 만장일치 투표"로 믿을 만한 판정을 하는지 측정한다.
+ * 사용: node packages/eval/m0/run.ts [모델...] [--votes=3] [--challenges=0] [--runs=1]
+ *        [--no-detectors] [--set=m0|holdout] [--mode=site|whole]
+ * - site(기본): 결정론으로 의심 지점을 고르고 지점별 좁은 질문으로 판정한다 (실제 파이프라인).
+ * - whole: 스니펫 전체에 룰 질문을 던진다 (M0 방식, 비교 기준).
  * 샘플링 결과가 실행마다 흔들리므로, 비교할 때는 --runs를 3 이상으로 둔다.
  */
-import { assess } from "../../core/src/assess.ts";
-import { judge } from "../../core/src/judge.ts";
+import { assessSource, type SiteAssessment } from "../../core/src/assess.ts";
+import { judge, type JudgeOptions } from "../../core/src/judge.ts";
+import { parseSource } from "../../detectors/src/index.ts";
+import { HOLDOUT_CASES } from "../holdout/cases.ts";
 import { CASES, RULES, type EvalCase, type Rule } from "./cases.ts";
+
+/** m0: 탐지기 설계에 쓴 케이스, holdout: 탐지기를 만든 뒤 작성한 검증 케이스 */
+const CASE_SETS: Record<string, EvalCase[]> = { m0: CASES, holdout: HOLDOUT_CASES };
 
 const DEFAULT_MODELS = ["qwen3.5:9b", "qwen2.5-coder:14b", "qwen3:14b"];
 const DEFAULT_VOTES = 3;
@@ -21,7 +29,8 @@ interface CaseOutcome {
   elapsedMs: number;
   invalidOutput?: string;
   refutation?: string;
-  decidedBy: "detector" | "model";
+  /** no-site: 의심 지점이 없어 묻지 않음 */
+  decidedBy: "detector" | "model" | "no-site";
 }
 
 interface BenchArgs {
@@ -31,6 +40,13 @@ interface BenchArgs {
   runs: number;
   /** 결정론 탐지기를 먼저 적용할지. 끄면 LLM 판정만으로 측정한다. */
   detectors: boolean;
+  caseSet: string;
+  mode: "site" | "whole";
+}
+
+function stringFlag(argv: string[], name: string, fallback: string): string {
+  const flag = argv.find((arg) => arg.startsWith(`--${name}=`));
+  return flag ? flag.slice(name.length + 3) : fallback;
 }
 
 function numberFlag(argv: string[], name: string, fallback: number): number {
@@ -46,6 +62,8 @@ function parseArgs(argv: string[]): BenchArgs {
     challenges: numberFlag(argv, "challenges", DEFAULT_CHALLENGES),
     runs: numberFlag(argv, "runs", DEFAULT_RUNS),
     detectors: !argv.includes("--no-detectors"),
+    caseSet: stringFlag(argv, "set", "m0"),
+    mode: stringFlag(argv, "mode", "site") === "whole" ? "whole" : "site",
   };
 }
 
@@ -55,11 +73,8 @@ function findRule(ruleId: string): Rule {
   return rule;
 }
 
-async function runCase(
-  evalCase: EvalCase,
-  model: string,
-  args: BenchArgs,
-): Promise<CaseOutcome> {
+/** M0 방식: 스니펫 전체에 룰 질문을 던진다. */
+async function judgeWholeSnippet(evalCase: EvalCase, options: JudgeOptions): Promise<CaseOutcome> {
   const rule = findRule(evalCase.ruleId);
   const lineCount = evalCase.code.split("\n").length;
   const candidate = {
@@ -68,10 +83,34 @@ async function runCase(
     location: { file: `${evalCase.id}.tsx`, startLine: 1, endLine: lineCount },
     question: rule.question,
   };
-  const options = { model, votes: args.votes, challenges: args.challenges, temperature: TEMPERATURE };
-
-  if (args.detectors) return { evalCase, ...(await assess(candidate, evalCase.code, options)) };
   return { evalCase, ...(await judge(candidate, evalCase.code, options)), decidedBy: "model" };
+}
+
+/** 지점 판정 결과를 케이스 하나로 합친다: 지점 하나라도 경보면 경보다. */
+function combineSites(evalCase: EvalCase, assessments: SiteAssessment[]): CaseOutcome {
+  const allByDetector = assessments.every((assessment) => assessment.decidedBy === "detector");
+  return {
+    evalCase,
+    confirmed: assessments.some((assessment) => assessment.confirmed),
+    votesCast: assessments.reduce((sum, assessment) => sum + assessment.votesCast, 0),
+    elapsedMs: assessments.reduce((sum, assessment) => sum + assessment.elapsedMs, 0),
+    invalidOutput: assessments.find((assessment) => assessment.invalidOutput)?.invalidOutput,
+    refutation: assessments.find((assessment) => assessment.refutation)?.refutation,
+    decidedBy: assessments.length === 0 ? "no-site" : allByDetector ? "detector" : "model",
+  };
+}
+
+async function runCase(evalCase: EvalCase, model: string, args: BenchArgs): Promise<CaseOutcome> {
+  const options = { model, votes: args.votes, challenges: args.challenges, temperature: TEMPERATURE };
+  if (args.mode === "whole") return judgeWholeSnippet(evalCase, options);
+
+  const sourceFile = parseSource(evalCase.code, `${evalCase.id}.tsx`);
+  const assessments = await assessSource(sourceFile, {
+    ...options,
+    useDetectors: args.detectors,
+    ruleIds: [evalCase.ruleId],
+  });
+  return combineSites(evalCase, assessments);
 }
 
 function label(outcome: CaseOutcome): "TP" | "FP" | "FN" | "TN" {
@@ -94,6 +133,7 @@ function summarize(model: string, outcomes: CaseOutcome[], runs: number): string
   const savedFalseAlarms = refuted.filter((outcome) => !outcome.evalCase.buggy).length;
   const lostTrueAlarms = refuted.length - savedFalseAlarms;
   const byDetector = outcomes.filter((outcome) => outcome.decidedBy === "detector").length;
+  const noSite = outcomes.filter((outcome) => outcome.decidedBy === "no-site").length;
 
   const missCounts = new Map<string, number>();
   for (const outcome of outcomes) {
@@ -109,7 +149,7 @@ function summarize(model: string, outcomes: CaseOutcome[], runs: number): string
     `회차당 평균: 오탐(FP) ${(fp / runs).toFixed(1)} · 놓침(FN) ${(fn / runs).toFixed(1)}`,
     `정밀도 ${(precision * 100).toFixed(0)}% · 재현율 ${(recall * 100).toFixed(0)}% · 무효 출력 ${invalidCount}건`,
     `반박 단계: 오탐 ${savedFalseAlarms}건 막음 · 진짜 버그 ${lostTrueAlarms}건 잘못 기각`,
-    `탐지기가 결정: ${byDetector / runs}건/회 (LLM 호출 없음)`,
+    `LLM 호출 없이 결정: 탐지기 ${byDetector / runs}건/회 · 지점 없음 ${noSite / runs}건/회`,
     `케이스당 평균 ${(totalSeconds / outcomes.length).toFixed(1)}초`,
     misses.length > 0 ? `틀린 케이스: ${misses.join(", ")}` : "틀린 케이스 없음",
   ].join("\n");
@@ -117,14 +157,16 @@ function summarize(model: string, outcomes: CaseOutcome[], runs: number): string
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  const { models, votes, challenges, runs, detectors } = args;
+  const { models, votes, challenges, runs, detectors, caseSet, mode } = args;
+  const cases = CASE_SETS[caseSet];
+  if (!cases) throw new Error(`알 수 없는 케이스 묶음: ${caseSet} (m0 | holdout)`);
   const reports: string[] = [];
 
   // 메모리 부담 때문에 모델은 하나씩, 케이스도 순차로 돌린다.
   for (const model of models) {
     const outcomes: CaseOutcome[] = [];
     for (let run = 1; run <= runs; run++) {
-      for (const evalCase of CASES) {
+      for (const evalCase of cases) {
         const outcome = await runCase(evalCase, model, args);
         const invalid = outcome.invalidOutput ? ` · 무효 출력: ${outcome.invalidOutput}` : "";
         const refuted = outcome.refutation ? ` · 반박: ${outcome.refutation}` : "";
@@ -139,7 +181,7 @@ async function main(): Promise<void> {
 
   const detectorLabel = detectors ? "탐지기 켬" : "탐지기 끔";
   console.log(
-    `\n# M0 판정 벤치 (${detectorLabel} · 투표 ${votes}회 만장일치 + 반박 ${challenges}회)\n`,
+    `\n# 판정 벤치 [${caseSet} · ${mode}] (${detectorLabel} · 투표 ${votes}회 만장일치 + 반박 ${challenges}회)\n`,
   );
   console.log(reports.join("\n\n"));
 }

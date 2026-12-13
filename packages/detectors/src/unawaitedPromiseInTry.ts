@@ -1,15 +1,7 @@
 import ts from "typescript";
-import { calleeName, lineOf, methodChain, visitDescendants, visitWithinFunction } from "./ast.ts";
+import { lineOf, visitDescendants, visitWithinFunction } from "./ast.ts";
+import { isUnhandledThenChain } from "./promiseChain.ts";
 import type { Signal } from "./signal.ts";
-
-/** `.then(onFulfilled)`로 끝나고 실패 처리(`.catch`, `.then`의 두 번째 인자)가 없는 체인인가 */
-function isUnhandledThenChain(expression: ts.Expression): boolean {
-  const chain = methodChain(expression);
-  const thenCalls = chain.filter((call) => calleeName(call) === "then");
-  const hasCatch = chain.some((call) => calleeName(call) === "catch");
-  const hasRejectionHandler = thenCalls.some((call) => call.arguments.length >= 2);
-  return thenCalls.length > 0 && !hasCatch && !hasRejectionHandler;
-}
 
 /**
  * try 블록 안에서 await 없이 promise 체인을 시작하면, reject는 catch를 지나간 뒤에 일어나

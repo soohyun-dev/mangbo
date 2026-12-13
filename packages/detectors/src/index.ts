@@ -1,3 +1,4 @@
+import type ts from "typescript";
 import { parseSource } from "./ast.ts";
 import { detectEffectReturnsSubscription } from "./effectReturnsSubscription.ts";
 import { detectInlineListenerRemoval } from "./inlineListenerRemoval.ts";
@@ -5,14 +6,24 @@ import type { Signal } from "./signal.ts";
 import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
 export type { Signal, SignalKind } from "./signal.ts";
+export { parseSource } from "./ast.ts";
+export { typedSnippet, type TypedSource } from "./program.ts";
+export { findSites, type Site } from "./sites/index.ts";
 
-const DETECTORS = [
+/** 타입 정보(checker)가 없으면 타입이 필요한 탐지기는 신호를 내지 않는다. */
+type Detector = (sourceFile: ts.SourceFile, checker?: ts.TypeChecker) => Signal[];
+
+const DETECTORS: Detector[] = [
   detectInlineListenerRemoval,
   detectUnawaitedPromiseInTry,
   detectEffectReturnsSubscription,
 ];
 
+export function detectInSource(sourceFile: ts.SourceFile, checker?: ts.TypeChecker): Signal[] {
+  return DETECTORS.flatMap((detector) => detector(sourceFile, checker));
+}
+
+/** 타입 정보 없이 구조만으로 분석한다. */
 export function detect(code: string, fileName?: string): Signal[] {
-  const sourceFile = parseSource(code, fileName);
-  return DETECTORS.flatMap((detector) => detector(sourceFile));
+  return detectInSource(parseSource(code, fileName));
 }
