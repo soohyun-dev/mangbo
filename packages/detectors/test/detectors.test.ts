@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { HOLDOUT_CASES } from "../../eval/holdout/cases.ts";
 import { CASES } from "../../eval/m0/cases.ts";
-import { detect, type Signal } from "../src/index.ts";
+import { detect, detectInSource, type Signal, typedSnippet } from "../src/index.ts";
+
+const TYPED_PRELUDE = "declare function useEffect(effect: () => void | (() => void), deps?: unknown[]): void;";
 
 function signalsFor(caseId: string): Signal[] {
   const evalCase = CASES.find((candidate) => candidate.id === caseId);
@@ -22,10 +25,28 @@ describe("결정론 탐지기", () => {
     assert.equal(signal?.kind, "alarm");
   });
 
-  it("subscribe 반환값을 cleanup으로 돌려주면 안전으로 본다 (A8)", () => {
-    const [signal] = signalsFor("A8");
+  it("타입 정보가 없으면 subscribe 반환을 안전으로 단정하지 않는다 (A8)", () => {
+    assert.deepEqual(signalsFor("A8"), []);
+  });
+
+  it("subscribe가 함수를 반환하는 타입이면 안전으로 본다", () => {
+    const { sourceFile, checker } = typedSnippet(`${TYPED_PRELUDE}
+declare const cartStore: { subscribe(listener: () => void): () => void };
+useEffect(() => {
+  return cartStore.subscribe(() => {});
+}, []);`);
+    const [signal] = detectInSource(sourceFile, checker);
     assert.equal(signal?.detectorId, "effect-returns-subscription");
     assert.equal(signal?.kind, "safe");
+  });
+
+  it("subscribe가 객체(RxJS Subscription)를 반환하면 안전으로 보지 않는다 (HA6)", () => {
+    const { sourceFile, checker } = typedSnippet(`${TYPED_PRELUDE}
+declare function interval(ms: number): { subscribe(next: (tick: number) => void): { unsubscribe(): void } };
+useEffect(() => {
+  return interval(1000).subscribe(() => {});
+}, []);`);
+    assert.deepEqual(detectInSource(sourceFile, checker), []);
   });
 
   it("조건부로만 해제하면 안전으로 보지 않는다 (A4)", () => {
@@ -51,8 +72,8 @@ describe("결정론 탐지기", () => {
   });
 });
 
-describe("탐지기는 정답을 거스르지 않는다 (M0 케이스 전체)", () => {
-  for (const evalCase of CASES) {
+describe("탐지기는 정답을 거스르지 않는다 (M0 + holdout 케이스 전체)", () => {
+  for (const evalCase of [...CASES, ...HOLDOUT_CASES]) {
     it(`${evalCase.id} ${evalCase.note}`, () => {
       const signals = detect(evalCase.code).filter((signal) => signal.ruleId === evalCase.ruleId);
       const contradicting = evalCase.buggy ? "safe" : "alarm";

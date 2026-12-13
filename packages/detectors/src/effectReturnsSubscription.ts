@@ -28,13 +28,25 @@ function unconditionalSubscribeReturn(body: ts.Block): ts.CallExpression | undef
   return undefined;
 }
 
+/** 반환값의 타입이 호출 가능한 함수인가. 타입을 모르면(any 포함) 함수로 보지 않는다. */
+function returnsFunction(call: ts.CallExpression, checker: ts.TypeChecker): boolean {
+  const type = checker.getTypeAtLocation(call);
+  if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return false;
+  return type.getCallSignatures().length > 0;
+}
+
 /**
- * `useEffect(() => { return store.subscribe(fn); })`는 subscribe가 돌려준 해제 함수를
- * 그대로 cleanup으로 반환하므로 안전하다. 작은 모델이 자주 오판하는 패턴이라 미리 걸러 준다.
+ * `useEffect(() => { return store.subscribe(fn); })`가 subscribe가 돌려준 해제 함수를
+ * 그대로 cleanup으로 반환하면 안전하다. 작은 모델이 자주 오판하는 패턴이라 미리 걸러 준다.
+ * 이름만으로는 판단할 수 없다(RxJS subscribe는 함수가 아닌 Subscription 객체를 반환한다).
+ * 그래서 타입 정보로 반환값이 함수임을 확인할 수 있을 때만 신호를 낸다.
  * effect 안의 다른 등록(리스너, 타이머 등)이 하나라도 있으면 판단하지 않는다.
- * 전제: subscribe 계열 API는 해제 함수를 반환한다 (Redux, Zustand, nanostores 등의 관례).
  */
-export function detectEffectReturnsSubscription(sourceFile: ts.SourceFile): Signal[] {
+export function detectEffectReturnsSubscription(
+  sourceFile: ts.SourceFile,
+  checker?: ts.TypeChecker,
+): Signal[] {
+  if (!checker) return [];
   const signals: Signal[] = [];
 
   visitDescendants(sourceFile, (node) => {
@@ -43,7 +55,7 @@ export function detectEffectReturnsSubscription(sourceFile: ts.SourceFile): Sign
     if (!isFunctionLiteral(callback) || !ts.isBlock(callback.body)) return;
 
     const returned = unconditionalSubscribeReturn(callback.body);
-    if (!returned) return;
+    if (!returned || !returnsFunction(returned, checker)) return;
     const otherRegistrations = registrationCalls(callback.body).filter((call) => call !== returned);
     if (otherRegistrations.length > 0) return;
 
