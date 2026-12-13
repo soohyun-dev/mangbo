@@ -14,6 +14,8 @@ export interface AssessOptions extends JudgeOptions {
   useDetectors: boolean;
   /** 이 룰들의 지점만 판정한다. 없으면 모든 룰. */
   ruleIds?: string[];
+  /** 이 조건을 만족하는 지점만 판정한다 (예: 이번 변경과 겹치는 지점). */
+  siteFilter?: (site: Site) => boolean;
 }
 
 const RULE_ALARMS: Record<string, AlarmKind> = {
@@ -58,7 +60,9 @@ export async function assessSource(
   const code = sourceFile.getFullText();
   const assessments: SiteAssessment[] = [];
 
-  const sites = findSites(sourceFile).filter((site) => !options.ruleIds || options.ruleIds.includes(site.ruleId));
+  const sites = findSites(sourceFile)
+    .filter((site) => !options.ruleIds || options.ruleIds.includes(site.ruleId))
+    .filter((site) => !options.siteFilter || options.siteFilter(site));
   for (const site of sites) {
     const signal = decisiveSignal(signals, site);
     if (signal) {
