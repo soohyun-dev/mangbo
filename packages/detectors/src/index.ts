@@ -6,7 +6,9 @@ import type { Signal } from "./signal.ts";
 import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
 export type { Signal, SignalKind } from "./signal.ts";
+export { parseSource } from "./ast.ts";
 export { typedSnippet, type TypedSource } from "./program.ts";
+export { findSites, type Site } from "./sites/index.ts";
 
 /** 타입 정보(checker)가 없으면 타입이 필요한 탐지기는 신호를 내지 않는다. */
 type Detector = (sourceFile: ts.SourceFile, checker?: ts.TypeChecker) => Signal[];
