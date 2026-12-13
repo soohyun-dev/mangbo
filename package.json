@@ -1,0 +1,7 @@
+{
+  "name": "mangbo-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "engines": { "node": ">=20" }
+}
