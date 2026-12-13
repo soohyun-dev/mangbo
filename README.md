@@ -27,3 +27,7 @@
 ## 상태
 
 M0 — 로컬 모델 판정 능력 검증 단계. 기획은 [docs/PLAN.md](docs/PLAN.md).
+
+## 라이선스
+
+[MIT](LICENSE)
