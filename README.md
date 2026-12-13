@@ -1,7 +1,13 @@
-# 🐾 Mangbo (망보)
+<p align="center">
+  <img src="assets/mangbo.jpg" alt="망보: 야간투시경 헬멧을 쓰고 쌍안경을 든 미어캣 보초" width="280" />
+</p>
 
-> *Mangbo* — Korean for "keeping watch".
-> 내 맥 안에서만 도는, 오탐이 가장 적은 코드리뷰 보초.
+<h1 align="center">Mangbo (망보)</h1>
+
+<p align="center">
+  <em>Mangbo</em> — Korean for "keeping watch".<br />
+  내 맥 안에서만 도는, 오탐이 가장 적은 코드리뷰 보초.
+</p>
 
 미어캣 무리의 보초는 **진짜 천적이 나타났을 때만** 웁니다.
 망보도 그렇습니다. 스타일 지적도, 취향 코멘트도 없습니다. 크리티컬한 오류만 경보합니다.
@@ -23,6 +29,8 @@
 ```
 🌙 망보 근무 이상 무. (무경보 12번째 PR)
 ```
+
+캐릭터 소개는 [docs/CHARACTER.md](docs/CHARACTER.md).
 
 ## 상태
 
