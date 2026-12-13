@@ -6,7 +6,10 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "scripts": {
+    "bench:m0": "node packages/eval/m0/run.ts"
+  }
 }
