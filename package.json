@@ -10,6 +10,7 @@
   },
   "license": "MIT",
   "scripts": {
-    "bench:m0": "node packages/eval/m0/run.ts"
+    "bench:m0": "node packages/eval/m0/run.ts",
+    "test": "node --test packages/*/test/"
   }
 }
