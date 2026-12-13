@@ -1,4 +1,4 @@
-import { chatJson } from "../../runtime/src/ollama.ts";
+import { chatJson, InvalidModelOutputError } from "../../runtime/src/ollama.ts";
 import type { Candidate } from "./finding.ts";
 
 export interface JudgeOptions {
@@ -13,6 +13,8 @@ export interface JudgeResult {
   votesCast: number;
   failureScenario: string;
   elapsedMs: number;
+  /** 모델 출력이 무효여서 기각된 경우 그 사유 */
+  invalidOutput?: string;
 }
 
 interface VoteResponse {
@@ -65,7 +67,10 @@ function hasValidEvidence(vote: VoteResponse, lineCount: number): boolean {
   return linesInRange && vote.failure_scenario.trim().length > 0;
 }
 
-/** 판정을 여러 번 샘플링해 모두 확정일 때만 경보로 인정한다. 하나라도 기각되면 즉시 중단한다. */
+/**
+ * 판정을 여러 번 샘플링해 모두 확정일 때만 경보로 인정한다. 하나라도 기각되면 즉시 중단한다.
+ * 무효 출력(폭주·잘림·시간 초과)은 기각 표로 센다: 근거 없는 경보보다 침묵이 낫다.
+ */
 export async function judge(
   candidate: Candidate,
   code: string,
@@ -77,14 +82,27 @@ export async function judge(
   let failureScenario = "";
 
   for (let cast = 1; cast <= options.votes; cast++) {
-    const { data: vote, elapsedMs: voteMs } = await chatJson<VoteResponse>({
-      model: options.model,
-      system: SYSTEM_PROMPT,
-      user,
-      schema: VOTE_SCHEMA,
-      temperature: options.temperature,
-    });
-    elapsedMs += voteMs;
+    let vote: VoteResponse;
+    try {
+      const result = await chatJson<VoteResponse>({
+        model: options.model,
+        system: SYSTEM_PROMPT,
+        user,
+        schema: VOTE_SCHEMA,
+        temperature: options.temperature,
+      });
+      vote = result.data;
+      elapsedMs += result.elapsedMs;
+    } catch (error) {
+      if (!(error instanceof InvalidModelOutputError)) throw error;
+      return {
+        confirmed: false,
+        votesCast: cast,
+        failureScenario: "",
+        elapsedMs,
+        invalidOutput: error.message,
+      };
+    }
 
     const confirmed = vote.verdict === "confirmed" && hasValidEvidence(vote, lineCount);
     if (!confirmed) {

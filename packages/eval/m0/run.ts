@@ -14,6 +14,7 @@ interface CaseOutcome {
   confirmed: boolean;
   votesCast: number;
   elapsedMs: number;
+  invalidOutput?: string;
 }
 
 function parseArgs(argv: string[]): { models: string[]; votes: number } {
@@ -68,6 +69,7 @@ function summarize(model: string, outcomes: CaseOutcome[]): string {
   return [
     `## ${model}`,
     `오탐(FP) ${fp} · 놓침(FN) ${fn} · 정밀도 ${(precision * 100).toFixed(0)}% · 재현율 ${(recall * 100).toFixed(0)}%`,
+    `무효 출력 ${outcomes.filter((outcome) => outcome.invalidOutput).length}건`,
     `총 ${totalSeconds.toFixed(0)}초 (케이스당 평균 ${(totalSeconds / outcomes.length).toFixed(1)}초)`,
     misses.length > 0 ? `틀린 케이스: ${misses.join(", ")}` : "틀린 케이스 없음",
   ].join("\n");
@@ -82,7 +84,8 @@ async function main(): Promise<void> {
     const outcomes: CaseOutcome[] = [];
     for (const evalCase of CASES) {
       const outcome = await runCase(evalCase, model, votes);
-      console.log(`[${model}] ${evalCase.id} ${label(outcome)} (표 ${outcome.votesCast})`);
+      const invalid = outcome.invalidOutput ? ` · 무효 출력: ${outcome.invalidOutput}` : "";
+      console.log(`[${model}] ${evalCase.id} ${label(outcome)} (표 ${outcome.votesCast})${invalid}`);
       outcomes.push(outcome);
     }
     reports.push(summarize(model, outcomes));
