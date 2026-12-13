@@ -1,11 +1,15 @@
 /**
  * M0 판정 벤치: 작은 로컬 모델이 "좁은 질문 + 만장일치 투표"로 믿을 만한 판정을 하는지 측정한다.
- * 사용: node packages/eval/m0/run.ts [모델...] [--votes=3] [--challenges=0] [--runs=1] [--no-detectors]
+ * 사용: node packages/eval/m0/run.ts [모델...] [--votes=3] [--challenges=0] [--runs=1] [--no-detectors] [--set=m0|holdout]
  * 샘플링 결과가 실행마다 흔들리므로, 비교할 때는 --runs를 3 이상으로 둔다.
  */
 import { assess } from "../../core/src/assess.ts";
 import { judge } from "../../core/src/judge.ts";
+import { HOLDOUT_CASES } from "../holdout/cases.ts";
 import { CASES, RULES, type EvalCase, type Rule } from "./cases.ts";
+
+/** m0: 탐지기 설계에 쓴 케이스, holdout: 탐지기를 만든 뒤 작성한 검증 케이스 */
+const CASE_SETS: Record<string, EvalCase[]> = { m0: CASES, holdout: HOLDOUT_CASES };
 
 const DEFAULT_MODELS = ["qwen3.5:9b", "qwen2.5-coder:14b", "qwen3:14b"];
 const DEFAULT_VOTES = 3;
@@ -31,6 +35,12 @@ interface BenchArgs {
   runs: number;
   /** 결정론 탐지기를 먼저 적용할지. 끄면 LLM 판정만으로 측정한다. */
   detectors: boolean;
+  caseSet: string;
+}
+
+function stringFlag(argv: string[], name: string, fallback: string): string {
+  const flag = argv.find((arg) => arg.startsWith(`--${name}=`));
+  return flag ? flag.slice(name.length + 3) : fallback;
 }
 
 function numberFlag(argv: string[], name: string, fallback: number): number {
@@ -46,6 +56,7 @@ function parseArgs(argv: string[]): BenchArgs {
     challenges: numberFlag(argv, "challenges", DEFAULT_CHALLENGES),
     runs: numberFlag(argv, "runs", DEFAULT_RUNS),
     detectors: !argv.includes("--no-detectors"),
+    caseSet: stringFlag(argv, "set", "m0"),
   };
 }
 
@@ -117,14 +128,16 @@ function summarize(model: string, outcomes: CaseOutcome[], runs: number): string
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
-  const { models, votes, challenges, runs, detectors } = args;
+  const { models, votes, challenges, runs, detectors, caseSet } = args;
+  const cases = CASE_SETS[caseSet];
+  if (!cases) throw new Error(`알 수 없는 케이스 묶음: ${caseSet} (m0 | holdout)`);
   const reports: string[] = [];
 
   // 메모리 부담 때문에 모델은 하나씩, 케이스도 순차로 돌린다.
   for (const model of models) {
     const outcomes: CaseOutcome[] = [];
     for (let run = 1; run <= runs; run++) {
-      for (const evalCase of CASES) {
+      for (const evalCase of cases) {
         const outcome = await runCase(evalCase, model, args);
         const invalid = outcome.invalidOutput ? ` · 무효 출력: ${outcome.invalidOutput}` : "";
         const refuted = outcome.refutation ? ` · 반박: ${outcome.refutation}` : "";
@@ -139,7 +152,7 @@ async function main(): Promise<void> {
 
   const detectorLabel = detectors ? "탐지기 켬" : "탐지기 끔";
   console.log(
-    `\n# M0 판정 벤치 (${detectorLabel} · 투표 ${votes}회 만장일치 + 반박 ${challenges}회)\n`,
+    `\n# 판정 벤치 [${caseSet}] (${detectorLabel} · 투표 ${votes}회 만장일치 + 반박 ${challenges}회)\n`,
   );
   console.log(reports.join("\n\n"));
 }
