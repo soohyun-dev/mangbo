@@ -1,7 +1,7 @@
 /**
  * 판정 벤치: 작은 로컬 모델이 "좁은 질문 + 만장일치 투표"로 믿을 만한 판정을 하는지 측정한다.
  * 사용: node packages/eval/m0/run.ts [모델...] [--votes=3] [--challenges=0] [--runs=1]
- *        [--no-detectors] [--set=m0|holdout] [--mode=site|whole]
+ *        [--no-detectors] [--set=m0|holdout|real] [--mode=site|whole]
  * - site(기본): 결정론으로 의심 지점을 고르고 지점별 좁은 질문으로 판정한다 (실제 파이프라인).
  * - whole: 스니펫 전체에 룰 질문을 던진다 (M0 방식, 비교 기준).
  * 샘플링 결과가 실행마다 흔들리므로, 비교할 때는 --runs를 3 이상으로 둔다.
@@ -10,10 +10,14 @@ import { assessSource, type SiteAssessment } from "../../core/src/assess.ts";
 import { judge, type JudgeOptions } from "../../core/src/judge.ts";
 import { parseSource } from "../../detectors/src/index.ts";
 import { HOLDOUT_CASES } from "../holdout/cases.ts";
+import { REAL_CASES } from "../real/cases.ts";
 import { CASES, RULES, type EvalCase, type Rule } from "./cases.ts";
 
-/** m0: 탐지기 설계에 쓴 케이스, holdout: 탐지기를 만든 뒤 작성한 검증 케이스 */
-const CASE_SETS: Record<string, EvalCase[]> = { m0: CASES, holdout: HOLDOUT_CASES };
+/**
+ * m0: 탐지기 설계에 쓴 케이스, holdout: 탐지기를 만든 뒤 작성한 검증 케이스,
+ * real: 지점 규칙을 만든 뒤 고른 실제 오픈소스 버그 수정 커밋
+ */
+const CASE_SETS: Record<string, EvalCase[]> = { m0: CASES, holdout: HOLDOUT_CASES, real: REAL_CASES };
 
 const DEFAULT_MODELS = ["qwen3.5:9b", "qwen2.5-coder:14b", "qwen3:14b"];
 const DEFAULT_VOTES = 3;
@@ -159,7 +163,7 @@ async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const { models, votes, challenges, runs, detectors, caseSet, mode } = args;
   const cases = CASE_SETS[caseSet];
-  if (!cases) throw new Error(`알 수 없는 케이스 묶음: ${caseSet} (m0 | holdout)`);
+  if (!cases) throw new Error(`알 수 없는 케이스 묶음: ${caseSet} (${Object.keys(CASE_SETS).join(" | ")})`);
   const reports: string[] = [];
 
   // 메모리 부담 때문에 모델은 하나씩, 케이스도 순차로 돌린다.
