@@ -3,7 +3,7 @@
  * 실제 사용 형태(PR 단위 리뷰)에서 PR당 경보·오탐 부담을 잰다. M1 완료 기준: PR당 오탐 0.2 미만.
  *
  * 원본 레포는 건드리지 않는다: 임시 폴더에 로컬 복제본을 만들고 그 안에서 PR 머지 직전 커밋을 꺼낸다.
- * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json] [--only=<커밋,…>]
+ * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json] [--only=<커밋,…>] [--burrow-only]
  *
  * 머지 커밋으로 들어온 PR과 squash 머지된 PR(제목 끝이 "(#123)")을 모두 찾는다.
  * 공개 저장소는 대부분 squash 머지를 쓴다.
@@ -80,7 +80,9 @@ async function main(): Promise<void> {
     let summary;
     try {
       // 측정에는 한국어 다듬기가 필요 없다: 모델의 영어 설명을 그대로 기록한다
-      summary = await review({ cwd: clone, base: pr.base, model, language: "en" });
+      // --burrow-only: 규칙(모델 판정)을 끄고 흐름 점검만 잰다. 모델이 필요 없어 빠르다
+      const rules = process.argv.includes("--burrow-only") ? [] : undefined;
+      summary = await review({ cwd: clone, base: pr.base, model, language: "en", rules });
     } catch (error) {
       // 한 PR이 실패해도 측정은 이어 간다
       console.log(`## ${pr.title} — 건너뜀: ${error instanceof Error ? error.message.split("\n")[0] : error}`);
@@ -95,6 +97,7 @@ async function main(): Promise<void> {
       scenario: assessment.failureScenario,
     }));
     const breaks = summary.burrowBreaks;
+    for (const notice of summary.notices ?? []) console.log(`  ℹ️ ${notice}`);
     results.push({ title: pr.title, head: pr.head.slice(0, 7), files: summary.fileCount, sites: summary.siteCount, alarms, breaks });
     console.log(
       `## ${pr.title} — 파일 ${summary.fileCount} · 지점 ${summary.siteCount} · 경보 ${alarms.length} · 흐름 점검 ${breaks.length}`,
