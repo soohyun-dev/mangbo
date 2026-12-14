@@ -145,6 +145,10 @@ describe("실패를 내부에서 처리하는 라이브러리 호출", () => {
       "node_modules/react-call/package.json": JSON.stringify({ name: "react-call", types: "index.d.ts" }),
       "node_modules/react-call/index.d.ts":
         "declare type CallFunction<Props, Response> = (props: Props) => Promise<Response>;\nexport declare function createCallable<Props, Response>(component: unknown): { call: CallFunction<Props, Response> };\n",
+      "node_modules/next/package.json": JSON.stringify({ name: "next" }),
+      "node_modules/next/router.d.ts": 'export { useRouter } from "./dist/shared/lib/router/router";\n',
+      "node_modules/next/dist/shared/lib/router/router.d.ts":
+        "export default class Router { push(url: string, as?: string, options?: object): Promise<boolean>; }\nexport declare function useRouter(): Router;\n",
       "page.tsx": code,
     };
     for (const [file, text] of Object.entries(files)) {
@@ -192,6 +196,17 @@ export function Page() {
   }} />;
 }`;
     assert.deepEqual(safeLines(code), [7, 8]);
+  });
+
+  it("Next.js Pages Router의 router.push는 reject하지 않는다 (papermark)", () => {
+    const code = `import { useRouter } from "next/router";
+export function Page() {
+  const router = useRouter();
+  return <button onClick={() => {
+    void router.push("/documents/1");
+  }} />;
+}`;
+    assert.deepEqual(safeLines(code), [5]);
   });
 
   it("react-hook-form trigger()는 검증 실패를 false로 돌려준다", () => {
