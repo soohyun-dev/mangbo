@@ -1,5 +1,6 @@
-/** 🦅 보안·유출 / 🐍 크래시·손상 / 🦂 잠복(레이스·누수) */
-export type AlarmKind = "sky" | "ground" | "latent";
+import type { AlarmKind } from "../../detectors/src/rule.ts";
+
+export type { AlarmKind } from "../../detectors/src/rule.ts";
 
 export type Verdict = "confirmed" | "rejected";
 

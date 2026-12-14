@@ -1,17 +1,21 @@
 import type ts from "typescript";
 import {
-  detectInSource,
-  findSites,
+  type AlarmKind,
+  BUILTIN_RULES,
+  type Rule,
   type Severity,
+  severityOfSite,
   type Signal,
+  signalsOf,
   type Site,
-  siteSeverity,
+  sitesOf,
 } from "../../detectors/src/index.ts";
-import type { AlarmKind } from "./finding.ts";
 import { judge, type JudgeOptions, type JudgeResult } from "./judge.ts";
 
 export interface SiteAssessment extends JudgeResult {
   site: Site;
+  /** 경보 종류 (🦅🐍🦂): 지점을 낸 규칙이 정한다 */
+  alarm: AlarmKind;
   /** 경미한 경보는 따로 보여 주고 push를 막지 않는다 */
   severity: Severity;
   decidedBy: "detector" | "model";
@@ -25,13 +29,9 @@ export interface AssessOptions extends JudgeOptions {
   ruleIds?: string[];
   /** 이 조건을 만족하는 지점만 판정한다 (예: 이번 변경과 겹치는 지점). */
   siteFilter?: (site: Site) => boolean;
+  /** 적용할 규칙. 없으면 기본 규칙 */
+  rules?: Rule[];
 }
-
-const RULE_ALARMS: Record<string, AlarmKind> = {
-  "effect-cleanup": "latent",
-  "html-injection": "sky",
-  "unhandled-promise": "ground",
-};
 
 /** 지점 안에 있는 같은 룰의 신호 중 경보를 우선한다: 버그가 확실한 구조가 하나라도 있으면 경보다. */
 function decisiveSignal(signals: Signal[], site: Site): Signal | undefined {
@@ -41,10 +41,11 @@ function decisiveSignal(signals: Signal[], site: Site): Signal | undefined {
   return inSite.find((signal) => signal.kind === "alarm") ?? inSite.find((signal) => signal.kind === "safe");
 }
 
-function fromSignal(site: Site, signal: Signal, severity: Severity): SiteAssessment {
+function fromSignal(site: Site, alarm: AlarmKind, signal: Signal, severity: Severity): SiteAssessment {
   const confirmed = signal.kind === "alarm";
   return {
     site,
+    alarm,
     confirmed,
     votesCast: 0,
     failureScenario: confirmed ? signal.message : "",
@@ -66,28 +67,30 @@ export async function assessSource(
   options: AssessOptions,
   checker?: ts.TypeChecker,
 ): Promise<SiteAssessment[]> {
-  const signals = options.useDetectors ? detectInSource(sourceFile, checker) : [];
+  const rules = options.rules ?? BUILTIN_RULES;
+  const signals = options.useDetectors ? signalsOf(rules, sourceFile, checker) : [];
   const code = sourceFile.getFullText();
   const assessments: SiteAssessment[] = [];
 
-  const sites = findSites(sourceFile)
+  const sites = sitesOf(rules, sourceFile, checker)
     .filter((site) => !options.ruleIds || options.ruleIds.includes(site.ruleId))
     .filter((site) => !options.siteFilter || options.siteFilter(site));
   for (const site of sites) {
-    const severity = siteSeverity(sourceFile, site, checker);
+    const rule = rules.find((candidate) => candidate.id === site.ruleId)!;
+    const severity = severityOfSite(rule, sourceFile, site, checker);
     const signal = decisiveSignal(signals, site);
     if (signal) {
-      assessments.push(fromSignal(site, signal, severity));
+      assessments.push(fromSignal(site, rule.alarm, signal, severity));
       continue;
     }
     const candidate = {
       ruleId: site.ruleId,
-      alarm: RULE_ALARMS[site.ruleId] ?? "ground",
+      alarm: rule.alarm,
       location: { file: sourceFile.fileName, startLine: site.startLine, endLine: site.endLine },
       question: site.question,
     };
     const result = await judge(candidate, code, options);
-    assessments.push({ site, ...result, decidedBy: "model", severity });
+    assessments.push({ site, alarm: rule.alarm, ...result, decidedBy: "model", severity });
   }
 
   return assessments;
