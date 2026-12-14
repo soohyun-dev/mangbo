@@ -68,16 +68,49 @@ export class CalleeResolver {
     if (ts.isBindingElement(declaration) && ts.isObjectBindingPattern(declaration.parent)) {
       const source = declaration.parent.parent;
       if (!ts.isVariableDeclaration(source) || !source.initializer) return undefined;
-      const property = this.checker
-        .getTypeAtLocation(source.initializer)
-        .getProperty((declaration.propertyName ?? declaration.name).getText());
+      const name = (declaration.propertyName ?? declaration.name).getText();
+      const property = this.checker.getTypeAtLocation(source.initializer).getProperty(name);
       const propertyDeclaration = property?.declarations?.[0];
       if (propertyDeclaration && ts.isShorthandPropertyAssignment(propertyDeclaration)) {
         return this.checker.getShorthandAssignmentValueSymbol(propertyDeclaration)?.declarations?.[0];
       }
+      // 반환 타입을 인터페이스로 적은 훅: 타입의 선언에는 본문이 없으니 실제로 돌려주는 객체에서 찾는다
+      if (propertyDeclaration && ts.isPropertySignature(propertyDeclaration)) {
+        return this.returnedProperty(source.initializer, name) ?? propertyDeclaration;
+      }
       return propertyDeclaration;
     }
     return declaration;
+  }
+
+  /** `useHook()`이 돌려주는 객체 리터럴에서 이름이 같은 속성의 값 선언 (모든 return이 같은 값을 가리킬 때만) */
+  private returnedProperty(initializer: ts.Expression, name: string): ts.Declaration | undefined {
+    const call = unwrap(initializer);
+    if (!ts.isCallExpression(call)) return undefined;
+    const fn = this.functionOf(call.expression);
+    if (!fn?.body || !ts.isBlock(fn.body)) return undefined;
+
+    const found = new Set<ts.Declaration>();
+    let unknown = false;
+    visitWithinFunction(fn.body, (node) => {
+      if (!ts.isReturnStatement(node) || !node.expression) return;
+      const object = unwrap(node.expression);
+      if (!ts.isObjectLiteralExpression(object)) {
+        unknown = true;
+        return;
+      }
+      const property = object.properties.find((candidate) => candidate.name?.getText() === name);
+      if (property && ts.isShorthandPropertyAssignment(property)) {
+        const value = this.checker.getShorthandAssignmentValueSymbol(property)?.declarations?.[0];
+        if (value) found.add(value);
+        else unknown = true;
+      } else if (property && ts.isPropertyAssignment(property)) {
+        found.add(property);
+      } else {
+        unknown = true;
+      }
+    });
+    return !unknown && found.size === 1 ? [...found][0] : undefined;
   }
 
   /** 값의 타입이 promise가 아님을 확인할 수 있는가 (any·unknown은 모름) */

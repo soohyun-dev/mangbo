@@ -25,11 +25,24 @@ import { findPromiseSiteTargets } from "./sites/promiseSites.ts";
  * - 본문의 모든 throw와 await가 다시 던지지 않는 try 안에 있거나, await 대상이 증명된 함수
  * - 정의를 따라가 위 조건을 만족하는 함수의 호출 (다른 파일 포함, 깊이 제한)
  */
+/**
+ * 실패를 내부에서 처리해 reject하지 않는 라이브러리 호출. 패키지와 이름, 인자 수가 모두 맞아야 한다.
+ * - SWR `mutate()`: 인자 없이 부르면 다시 가져오기만 한다. fetcher 실패는 SWR이 잡아 error 상태로 둔다
+ *   (데이터나 함수를 넘기면 그 실패는 다시 던지므로 제외)
+ * - react-hook-form `trigger()`: 검증 실패는 false로 돌려준다
+ */
+const NEVER_REJECTING: { packages: RegExp; names: Set<string>; maxArguments: number }[] = [
+  { packages: /\/node_modules\/swr\//, names: new Set(["mutate", "KeyedMutator"]), maxArguments: 0 },
+  { packages: /\/node_modules\/react-hook-form\//, names: new Set(["trigger", "UseFormTrigger"]), maxArguments: 2 },
+];
+
 class ContainmentProver {
+  private readonly checker: ts.TypeChecker;
   private readonly resolver: CalleeResolver;
   private readonly visiting = new Set<ts.Node>();
 
   constructor(checker: ts.TypeChecker) {
+    this.checker = checker;
     this.resolver = new CalleeResolver(checker);
   }
 
@@ -103,9 +116,32 @@ class ContainmentProver {
     }
     if (receiver && name === "finally") return this.expression(receiver, depth) && this.callback(first, depth);
     if (receiver?.getText() === "Promise") return this.promiseStatic(name, first, depth);
+    if (this.isNeverRejectingLibraryCall(call)) return true;
 
     const fn = this.resolver.functionOf(call.expression);
     return fn !== undefined && this.function(fn, depth + 1);
+  }
+
+  /** 라이브러리가 실패를 내부에서 처리해 reject하지 않는다고 알려진 호출 */
+  private isNeverRejectingLibraryCall(call: ts.CallExpression): boolean {
+    const names = new Set([calleeName(call) ?? ""]);
+    const files = new Set<string>();
+    const declaration = this.resolver.declarationOf(unwrap(call.expression));
+    if (declaration) files.add(declaration.getSourceFile().fileName);
+    // 이름을 바꿔 받은 함수(`const { mutate: refresh } = useSWR(...)`)는 타입의 호출 시그니처로 알아본다
+    const signature = this.checker.getTypeAtLocation(call.expression).getCallSignatures()[0]?.getDeclaration();
+    if (signature) {
+      files.add(signature.getSourceFile().fileName);
+      for (let node: ts.Node | undefined = signature; node; node = node.parent) {
+        if ((ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) && node.name) names.add(node.name.text);
+      }
+    }
+    return NEVER_REJECTING.some(
+      (library) =>
+        [...files].some((file) => library.packages.test(file)) &&
+        [...names].some((name) => library.names.has(name)) &&
+        call.arguments.length <= library.maxArguments,
+    );
   }
 
   private promiseStatic(name: string | undefined, argument: ts.Expression | undefined, depth: number): boolean {

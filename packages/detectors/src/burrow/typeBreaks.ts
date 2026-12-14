@@ -139,15 +139,36 @@ export function buildSnapshots(input: TypeBreakInput, head?: ts.Program): Snapsh
   return { head: current, base: baseProgram(current, input) };
 }
 
-export function findTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = buildSnapshots(input)): TypeBreak[] {
+/** 모듈을 찾지 못함 · 내보낸 이름이 없음: 의존성이 설치·생성되지 않았을 때 나는 에러 */
+const MISSING_DEPENDENCY_CODES = new Set([2307, 2305, 2694]);
+const BROKEN_ENVIRONMENT_SHARE = 0.1;
+const BROKEN_ENVIRONMENT_MIN_FILES = 5;
+
+export interface TypeBreakCheck {
+  breaks: TypeBreak[];
+  /**
+   * 변경 전부터 의존성 타입을 찾지 못하는 파일이 많아 타입 비교를 믿을 수 없을 때 (예: prisma generate를 안 함).
+   * 이때는 끊김을 보고하지 않는다: 타입이 any로 풀린 곳은 작은 변경에도 엉뚱하게 "새로" 깨진다.
+   */
+  unreliable?: { files: number; candidates: number };
+}
+
+export function checkTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = buildSnapshots(input)): TypeBreakCheck {
   const changed = new Set(input.changedFiles);
   const { head, base } = snapshots;
 
   const dependents = dependentsOf(changed, [head, base]);
   const candidates = [...dependents.keys()].filter((file) => head.getSourceFile(file) && !isNotApp(file));
-  const before = new Set(errorsIn(base, candidates).map(diagnosticKey));
+  const baseErrors = errorsIn(base, candidates);
+  const missingDependencyFiles = new Set(
+    baseErrors.filter((diagnostic) => MISSING_DEPENDENCY_CODES.has(diagnostic.code)).map((diagnostic) => diagnostic.file?.fileName),
+  ).size;
+  if (missingDependencyFiles >= BROKEN_ENVIRONMENT_MIN_FILES && missingDependencyFiles >= candidates.length * BROKEN_ENVIRONMENT_SHARE) {
+    return { breaks: [], unreliable: { files: missingDependencyFiles, candidates: candidates.length } };
+  }
+  const before = new Set(baseErrors.map(diagnosticKey));
 
-  return errorsIn(head, candidates)
+  const breaks = errorsIn(head, candidates)
     .filter((diagnostic) => !before.has(diagnosticKey(diagnostic)))
     .map((diagnostic) => {
       const file = diagnostic.file!.fileName;
@@ -159,4 +180,9 @@ export function findTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = bui
         path: dependents.get(file)!,
       };
     });
+  return { breaks };
+}
+
+export function findTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = buildSnapshots(input)): TypeBreak[] {
+  return checkTypeBreaks(input, snapshots).breaks;
 }
