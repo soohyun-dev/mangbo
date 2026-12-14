@@ -9,7 +9,7 @@ import { isNotApp, isProjectSource, type Snapshots } from "./typeBreaks.ts";
  * 함수는 경계를 넘을 수 없다. 넘길 수 있는 함수는 서버 액션("use server")뿐이다.
  *
  * 확신할 수 있는 것만 본다:
- * - 서버 컴포넌트: app/의 page·layout·template·default·not-found·loading에서 import를 따라가며 "use client" 전까지 닿는 파일
+ * - 서버 컴포넌트: app/의 page·layout·template·default·not-found·loading의 기본 내보내기에서 시작해, JSX로 렌더하는 컴포넌트를 "use client" 전까지 따라간 것
  * - 클라이언트 컴포넌트: 프로젝트 안의 "use client" 파일에서 온 컴포넌트 (라이브러리 컴포넌트는 모른다)
  * - 함수: JSX 안에 바로 쓴 함수, 또는 프로젝트 안에 선언한 소문자 이름의 함수 (대문자 이름은 컴포넌트일 수 있어 건너뛴다)
  * 기준 시점에 없던 것만 경보한다.
@@ -38,34 +38,32 @@ function hasDirective(sourceFile: ts.SourceFile, directive: string): boolean {
   return directiveOf(sourceFile.statements).has(directive);
 }
 
-function importedProjectFiles(sourceFile: ts.SourceFile, program: ts.Program): string[] {
-  const files: string[] = [];
+/** 서버 진입점 파일의 기본 내보내기 컴포넌트 */
+function entryComponent(sourceFile: ts.SourceFile, checker: ts.TypeChecker): ComponentFunction | undefined {
   for (const statement of sourceFile.statements) {
-    const specifier =
-      (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)
-        ? statement.moduleSpecifier.text
-        : undefined;
-    if (!specifier) continue;
-    const resolved = ts.resolveModuleName(specifier, sourceFile.fileName, program.getCompilerOptions(), ts.sys).resolvedModule;
-    if (resolved && !resolved.isExternalLibraryImport) files.push(resolved.resolvedFileName);
-  }
-  return files;
-}
-
-/** 서버 컴포넌트로 그려지는 파일: 서버 진입점에서 "use client" 전까지 import로 닿는 파일 */
-function serverFiles(program: ts.Program): ts.SourceFile[] {
-  const sources = program.getSourceFiles().filter((file) => isProjectSource(file) && !isNotApp(file.fileName));
-  const queue = sources.filter((file) => SERVER_ENTRY.test(file.fileName) && !hasDirective(file, "use client"));
-  const seen = new Set(queue.map((file) => file.fileName));
-  for (let index = 0; index < queue.length; index++) {
-    for (const imported of importedProjectFiles(queue[index], program)) {
-      const sourceFile = program.getSourceFile(imported);
-      if (!sourceFile || seen.has(imported) || hasDirective(sourceFile, "use client")) continue;
-      seen.add(imported);
-      queue.push(sourceFile);
+    const isDefault = ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+    if (ts.isFunctionDeclaration(statement) && isDefault && statement.body) return statement;
+    if (ts.isExportAssignment(statement) && !statement.isExportEquals) {
+      const value = statement.expression;
+      if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) return value;
+      return componentDeclaration(value, checker);
     }
   }
-  return queue;
+  return undefined;
+}
+
+type ComponentFunction = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+
+/** 이름이 가리키는 프로젝트 안의 함수 컴포넌트 (memo·forwardRef로 감싼 것, 클래스는 따라가지 않는다) */
+function componentDeclaration(node: ts.Node, checker: ts.TypeChecker): ComponentFunction | undefined {
+  const declaration = declarationOf(node, checker);
+  if (!declaration || declaration.getSourceFile().isDeclarationFile || declaration.getSourceFile().fileName.includes("/node_modules/")) return undefined;
+  if (ts.isFunctionDeclaration(declaration) && declaration.body) return declaration;
+  if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
+    const initializer = declaration.initializer;
+    if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)) return initializer;
+  }
+  return undefined;
 }
 
 function declarationOf(node: ts.Node, checker: ts.TypeChecker): ts.Declaration | undefined {
@@ -82,7 +80,7 @@ function clientComponentFile(tag: ts.JsxTagNameExpression, checker: ts.TypeCheck
   return hasDirective(sourceFile, "use client") ? sourceFile : undefined;
 }
 
-type FunctionNode = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
+type FunctionNode = ComponentFunction;
 
 function isServerAction(fn: FunctionNode): boolean {
   if (hasDirective(fn.getSourceFile(), "use server")) return true;
@@ -114,11 +112,23 @@ export interface Crossing {
   clientFile: string;
 }
 
-/** 지금 프로젝트에서 함수가 경계를 넘는 곳 (변경 전후 비교 없이) */
+/**
+ * 지금 프로젝트에서 함수가 경계를 넘는 곳 (변경 전후 비교 없이).
+ * 서버 진입점의 컴포넌트에서 시작해 JSX로 렌더하는 컴포넌트를 따라간다: "use client" 파일의 컴포넌트에 닿으면 거기서 멈추고
+ * 넘기는 prop을 본다. import만 따라가면 서버 파일이 상수 하나만 가져다 써도 그 파일의 JSX를 서버 렌더로 착각한다.
+ */
 export function crossingsIn(program: ts.Program): Crossing[] {
   const checker = program.getTypeChecker();
   const crossings: Crossing[] = [];
-  for (const sourceFile of serverFiles(program)) {
+  const entries = program
+    .getSourceFiles()
+    .filter((file) => isProjectSource(file) && !isNotApp(file.fileName) && SERVER_ENTRY.test(file.fileName) && !hasDirective(file, "use client"));
+  const queue = entries.map((file) => entryComponent(file, checker)).filter((fn): fn is ComponentFunction => fn !== undefined);
+  const seen = new Set<ts.Node>(queue);
+
+  for (let index = 0; index < queue.length; index++) {
+    const component = queue[index];
+    const sourceFile = component.getSourceFile();
     const visit = (node: ts.Node): void => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const client = clientComponentFile(node.tagName, checker);
@@ -135,11 +145,17 @@ export function crossingsIn(program: ts.Program): Crossing[] {
               clientFile: client.fileName,
             });
           }
+        } else {
+          const rendered = componentDeclaration(node.tagName, checker);
+          if (rendered && !seen.has(rendered) && !hasDirective(rendered.getSourceFile(), "use client")) {
+            seen.add(rendered);
+            queue.push(rendered);
+          }
         }
       }
       ts.forEachChild(node, visit);
     };
-    visit(sourceFile);
+    if (component.body) visit(component.body);
   }
   return crossings;
 }

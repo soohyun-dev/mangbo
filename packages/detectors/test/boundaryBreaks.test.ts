@@ -113,6 +113,42 @@ export default function Page() {
     assert.deepEqual(boundaryBreaks({ "components/save-button.tsx": BUTTON }, { "app/page.tsx": page, "components/orphan.tsx": orphan, "components/save-button.tsx": BUTTON }), []);
   });
 
+  it("서버가 상수만 가져가고 컴포넌트는 클라이언트가 렌더하면 경계가 아니다 (ai-chatbot artifact)", () => {
+    const artifact = `import { SaveButton } from "./save-button";
+export const definitions = ["text", "code"];
+export function Artifact() {
+  return <SaveButton onSave={() => console.log("closed")} />;
+}
+`;
+    const shell = `"use client";
+import { Artifact } from "./artifact";
+export function Shell() { return <Artifact />; }
+`;
+    const page = `import { definitions } from "../components/artifact";
+import { Shell } from "../components/shell";
+export default function Page() {
+  return <div data-kinds={definitions.join(",")}><Shell /></div>;
+}
+`;
+    const files = { "app/page.tsx": page, "components/artifact.tsx": artifact, "components/shell.tsx": shell, "components/save-button.tsx": BUTTON };
+    assert.deepEqual(boundaryBreaks({ "components/save-button.tsx": BUTTON }, files), []);
+  });
+
+  it("서버 컴포넌트가 렌더하는 서버 컴포넌트를 따라간다", () => {
+    const toolbar = `import { SaveButton } from "./save-button";
+export function Toolbar() {
+  return <SaveButton onSave={() => console.log("saved")} />;
+}
+`;
+    const page = `import { Toolbar } from "../components/toolbar";
+export default async function Page() { return <main><Toolbar /></main>; }
+`;
+    assert.deepEqual(
+      boundaryBreaks({ "components/save-button.tsx": BUTTON }, { "app/page.tsx": page, "components/toolbar.tsx": toolbar, "components/save-button.tsx": BUTTON }),
+      [{ file: "components/toolbar.tsx", line: 3, cause: "components/toolbar.tsx" }],
+    );
+  });
+
   it("변경 전부터 있던 것은 다시 경보하지 않는다", () => {
     const page = `import { SaveButton } from "../components/save-button";
 export default function Page() {
