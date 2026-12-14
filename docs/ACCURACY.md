@@ -16,6 +16,7 @@ All numbers use the default setup (`qwen3.5:9b`, unanimous 3 votes, detectors on
 | Public repositories (250 PRs) | first pass: 5 alarms (0 real, 1 debatable, 4 false) and a Burrow Map flood in 2 PRs · after fixes: 6 alarms (0 real, 3 debatable, 2 false, 1 fixed since), Burrow Map 0 | replay 50 PRs each of 5 open-source repositories |
 | Unseen repositories (250 PRs) | first pass, nothing changed while measuring: 10 alarms (**0 real**, 2 debatable, 8 false) | replay 50 PRs each of 5 more repositories |
 | Unseen repositories, third set (250 PRs) | first pass: 28 alarms (**5 real**, 4 debatable, 19 false; 18 of the false from four libraries) | replay 50 PRs each of 5 more apps |
+| Real bug fixes (recall) | caught 1 of 7 at first, **3 of 7** after fixes; 2 missed for lack of installed types, 2 left alone on purpose | show the code just before 7 real fixes |
 | Unseen open source | excalidraw: 47 of 54 spots settled without the model, 6 alarms (0 real, 2 debatable, 4 false) | scan code the rules were never tuned on |
 
 ## How we measure
@@ -128,6 +129,24 @@ In a scratch clone of a personal project, we make realistic changes and check th
 | Delete one page | 6 links that pointed to it | 2.4s |
 | Remove one `dispatchEvent` line | 1 listener that will never run | 3.8s |
 
+### 4. Bug-fix replay: what Mangbo misses
+
+PR replay shows whether Mangbo cried wolf, not whether it missed something. So we picked real bug-fix commits from public repositories, by commit message and then by reading the diff, keeping only bugs inside Mangbo's rules. We show Mangbo the code just before each fix and check whether it raises an alarm on the lines the fix changed. The cases list only the repository and commit; the code is fetched when measuring.
+
+| Case | Bug | First pass | After fixes |
+|---|---|---|---|
+| TanStack/query db79da70e | a save promise called without catching its rejection | missed | missed: the return type is unknown without installed dependencies |
+| TanStack/query 3c79861ab | rejected `postMessage` promises | missed | missed: same reason |
+| TanStack/query 4e1c4338a | `then()` on a pending promise, rejection unhandled | **caught** | **caught** |
+| dub 73c6137bc | invite form stuck loading when the request fails | missed | **caught**: handlers wrapped by react-hook-form's `handleSubmit` now count |
+| openstatus 43d9b2b9 | onboarding pushes a URL query value unchecked | missed | **caught**: nuqs `useQueryState(s)` values now count as user input |
+| formbricks 6d0884439 | effects schedule `setTimeout` without clearing it | missed | missed on purpose: one-shot timers end by themselves |
+| papermark e5f8742d | carousel never removes one `api.on` listener | missed | missed on purpose: the listener lives on an object the component owns |
+
+First pass 1 of 7, after fixes 3 of 7. Of the 4 still missed, 2 come from the measuring setup (no dependencies installed) and 2 are bugs Mangbo leaves alone so as not to cry wolf. We tried catching the last one: as a rule it raised critical alarms on 10 copies of a widely used carousel component across the cloned repositories, but said nothing about the actual bug. So we dropped it.
+
+The two fixes also found a new real bug in umami's SSO page, which pushes a `url` query value unchecked.
+
 ## Model comparison
 
 The same pipeline with only the model swapped (4 bugs + 4 tricky healthy cases per rule, 24 cases, detectors off, average of 3 runs).
@@ -143,7 +162,7 @@ Bigger models catch more and cry wolf more. Mangbo defaults to the model with th
 ## What we don't know yet
 
 - **Unseen validation after the second round of fixes.** The unseen repositories above were then used to fix Mangbo too, so the next check needs yet another set.
-- **Recall on real code is not measured.** PR replay shows whether Mangbo cried wolf, not whether it missed something. On 5 real bug-fix commits, it missed 2 of 3 (one outside the rules' scope, one missed by the model).
+- **Recall on real code is measured on only 7 bug fixes** ([bug-fix replay](#4-bug-fix-replay-what-mangbo-misses)). That is too few to give a rate; it shows where the misses come from.
 - **Verdicts vary a little between runs** because the model samples. Unanimous voting reduces this, but not to zero.
 - **There are only four rules.** Mangbo chose to be narrow and right rather than broad. `open-redirect` (added after the measurements above) has not been through PR replay yet. On the current code of 15 cloned repositories (about 20k files) it found 4 spots; the model raised 3 (1 real in chatbot-ui, 2 debatable in dub) and settled the guarded one in openstatus as safe.
 
@@ -158,6 +177,9 @@ node packages/eval/pr-replay/run.ts <repository> <work folder> --prs=20
 
 # a public repository cloned just for measuring: run in place, squash-merged PRs included
 node packages/eval/pr-replay/run.ts <clone> <work folder> --in-place --branch=main --prs=50
+
+# bug-fix replay (recall): repositories are cloned into <work folder>
+node packages/eval/fix-replay/run.ts <work folder>
 
 # verdict benchmark (24 cases)
 node packages/eval/m0/run.ts qwen3.5:9b --runs=3
