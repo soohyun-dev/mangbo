@@ -4,7 +4,8 @@ import ts from "typescript";
 import { assessSource } from "../../core/src/assess.ts";
 import { narrateInKorean } from "../../core/src/narrate.ts";
 import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
-import { findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
+import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
+import { buildSnapshots, findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import { parseSource, projectProgram, type Site } from "../../detectors/src/index.ts";
 import { changedFilesSince, changedLinesSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
 import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
@@ -21,23 +22,25 @@ const SKIPPED = /(\.d\.ts|\.test\.[jt]sx?|\.spec\.[jt]sx?|\.stories\.[jt]sx?)$/;
 const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$/;
 
 /**
- * 굴 지도 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러.
- * tsconfig가 있는 TypeScript 프로젝트에서만 본다.
+ * 굴 지도 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러, 그리고 끊긴 짝(이벤트·Context).
+ * 둘 다 변경 전·후 프로젝트를 타입 검사기로 비교하므로 tsconfig가 있는 TypeScript 프로젝트에서만 본다.
  */
-function typeBreaks(root: string, base: string, changed: string[]): BurrowBreak[] {
+function typedBreaks(root: string, base: string, changed: string[]): BurrowBreak[] {
   if (!ts.findConfigFile(root, ts.sys.fileExists)) return [];
   const typed = changed.filter((file) => TYPED_SOURCE.test(file));
   if (typed.length === 0) return [];
 
-  return findTypeBreaks({
+  const input = {
     projectDir: root,
     changedFiles: typed.map((file) => join(root, file)),
-    baseContent: (file) => fileAtBase(base, relative(root, file), root),
-  }).map((typeBreak) => ({
-    file: relative(root, typeBreak.file),
-    line: typeBreak.line,
-    message: typeBreak.message,
-    cause: relative(root, typeBreak.cause),
+    baseContent: (file: string) => fileAtBase(base, relative(root, file), root),
+  };
+  const snapshots = buildSnapshots(input);
+  return [...findTypeBreaks(input, snapshots), ...findPairBreaks(snapshots)].map((found) => ({
+    file: relative(root, found.file),
+    line: found.line,
+    message: found.message,
+    cause: relative(root, found.cause),
   }));
 }
 
@@ -62,7 +65,7 @@ function burrowBreaks(cwd: string, base: string): BurrowBreak[] {
   const root = realpathSync(cwd);
   const changed = changedFilesSince(base, root);
   if (changed.length === 0) return [];
-  return [...typeBreaks(root, base, changed), ...routeBreaks(root, base, changed)];
+  return [...typedBreaks(root, base, changed), ...routeBreaks(root, base, changed)];
 }
 
 function overlapsChange(site: Site, ranges: LineRange[]): boolean {

@@ -25,7 +25,7 @@ export interface TypeBreakInput {
   baseContent: (file: string) => string | undefined;
 }
 
-function isProjectSource(sourceFile: ts.SourceFile): boolean {
+export function isProjectSource(sourceFile: ts.SourceFile): boolean {
   return !sourceFile.isDeclarationFile && !sourceFile.fileName.includes("/node_modules/");
 }
 
@@ -106,11 +106,20 @@ function errorsIn(program: ts.Program, files: string[]): ts.Diagnostic[] {
   });
 }
 
-export function findTypeBreaks(input: TypeBreakInput): TypeBreak[] {
-  const changed = new Set(input.changedFiles);
+/** 변경 전(기준)과 후의 프로젝트. 굴 지도 검사들이 함께 쓴다 */
+export interface Snapshots {
+  head: ts.Program;
+  base: ts.Program;
+}
+
+export function buildSnapshots(input: TypeBreakInput): Snapshots {
   const { rootNames, options } = projectConfig(input.projectDir, []);
-  const head = ts.createProgram(rootNames, options);
-  const base = baseProgram(rootNames, options, input);
+  return { head: ts.createProgram(rootNames, options), base: baseProgram(rootNames, options, input) };
+}
+
+export function findTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = buildSnapshots(input)): TypeBreak[] {
+  const changed = new Set(input.changedFiles);
+  const { head, base } = snapshots;
 
   const dependents = dependentsOf(changed, [head, base]);
   const candidates = [...dependents.keys()].filter((file) => head.getSourceFile(file));
