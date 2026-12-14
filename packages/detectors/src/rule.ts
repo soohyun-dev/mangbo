@@ -13,6 +13,7 @@ import { findHtmlSinkSites } from "./sites/htmlSinkSites.ts";
 import { findPromiseSites } from "./sites/promiseSites.ts";
 import { findRedirectSites } from "./sites/redirectSites.ts";
 import type { Site } from "./sites/site.ts";
+import { detectSwallowedNavigation, findSwallowedNavigationSites } from "./swallowedNavigation.ts";
 import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
 /** 🦅 보안·유출 / 🐍 크래시·손상 / 🦂 잠복(레이스·누수) */
@@ -84,6 +85,12 @@ export const BUILTIN_RULES: Rule[] = [
     id: "open-redirect",
     alarm: "sky",
     sites: (sourceFile) => findRedirectSites(sourceFile),
+  },
+  {
+    id: "swallowed-navigation",
+    alarm: "ground",
+    sites: (sourceFile) => findSwallowedNavigationSites(sourceFile),
+    detect: detectWith(detectSwallowedNavigation),
   },
 ];
 

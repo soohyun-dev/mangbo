@@ -10,6 +10,7 @@
 | 🦅 하늘 경보 | [`html-injection`](#html-injection) | 크리티컬 |
 | 🦅 하늘 경보 | [`open-redirect`](#open-redirect) | 크리티컬 |
 | 🐍 땅 경보 | [`unhandled-promise`](#unhandled-promise) | 크리티컬 또는 경미 |
+| 🐍 땅 경보 | [`swallowed-navigation`](#swallowed-navigation) | 크리티컬 |
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (흐름 점검) | [흐름 점검](burrow-map.md) | 크리티컬 |
 
@@ -54,6 +55,33 @@ return NextResponse.redirect(requestUrl.origin + next);
 - 이름으로 검사임을 알 수 있는 함수를 거친 값 (`isSafeRedirect(next)`, `sanitizeRedirectTo(...)`, `isValidInternalRedirect(...)`). 리다이렉트를 감싸는 `if`든, 앞에서 빠져나가는 `if`든 같습니다
 - 고정된 경로 뒤에 붙인 값 (`` `/workspace/${slug}` ``, `"/app/" + next`), 또는 `pathname`만 쓴 값
 - `/`만 앞에 붙인 값(`` `/${next}` ``)은 여전히 지점입니다: `next=/evil.example`이면 `//evil.example`이 됩니다
+
+---
+
+## `swallowed-navigation`
+
+🐍 `next/navigation`의 `redirect()`와 `notFound()`는 특별한 에러를 던져서 동작합니다. `try` 안에서 부르고 `catch`가 그 에러를 삼키면, 이동이 조용히 일어나지 않습니다. 사용자는 그 페이지에 남거나, 액션이 "성공"했는데 다음 화면으로 넘어가지 않습니다.
+
+**보는 곳**: `next/navigation`에서 가져온 `redirect()`, `permanentRedirect()`, `notFound()`, `forbidden()`, `unauthorized()`(별칭 포함)를, 같은 함수 안의 `catch`가 있는 `try` 블록에서 부를 때
+
+```ts
+// 🐍 경보: catch가 NEXT_REDIRECT를 삼킨다
+try {
+  await db.save(form);
+  redirect("/done");
+} catch (error) {
+  console.error(error);
+  return { error: "failed" };
+}
+```
+
+**경보하지 않는 경우**
+
+- `catch`가 다시 던지거나(`throw`), Next의 에러를 내보내는 경우 (`unstable_rethrow(error)`, `isRedirectError(error)`, `error.digest` 확인)
+- `catch`에서 같은 함수를 다시 부르는 경우 (`catch { notFound(); }`)
+- `try/catch` 뒤에서 부르거나, `finally`만 있는 `try`, `try` 안에서 정의한 콜백 안에서 부르는 경우
+
+이 규칙은 모델에 묻지 않습니다. `catch` 블록을 보면 정해집니다.
 
 ---
 

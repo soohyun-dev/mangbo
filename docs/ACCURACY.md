@@ -173,7 +173,7 @@ Bigger models catch more and cry wolf more. Mangbo defaults to the model with th
 - **Unseen validation after the second round of fixes.** The unseen repositories above were then used to fix Mangbo too, so the next check needs yet another set.
 - **Recall on real code is measured on only 7 bug fixes** ([bug-fix replay](#5-bug-fix-replay-what-mangbo-misses)). That is too few to give a rate; it shows where the misses come from.
 - **Verdicts vary a little between runs** because the model samples. Unanimous voting reduces this, but not to zero.
-- **There are only four rules.** Mangbo chose to be narrow and right rather than broad. `open-redirect` (added after the measurements above) has not been through PR replay yet. On the current code of 15 cloned repositories (about 20k files) it found 4 spots; the model raised 3 (1 real in chatbot-ui, 2 debatable in dub) and settled the guarded one in openstatus as safe.
+- **There are only five rules.** Mangbo chose to be narrow and right rather than broad. `open-redirect` (added after the measurements above) has not been through PR replay yet. On the current code of 15 cloned repositories (about 20k files) it found 4 spots; the model raised 3 (1 real in chatbot-ui, 2 debatable in dub) and settled the guarded one in openstatus as safe. `swallowed-navigation` (added later still) never asks the model. On the same repositories it found 10 spots, all settled as safe because the `catch` rethrows, and it raises an alarm on the code just before openstatus fixed exactly this bug (fc505eca).
 
 ## Measure it yourself
 

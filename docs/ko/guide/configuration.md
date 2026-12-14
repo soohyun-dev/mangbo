@@ -81,7 +81,7 @@
 
 ## `disabledRules`
 
-끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`, `open-redirect`. 흐름 점검은 끌 수 없습니다.
+끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`, `open-redirect`, `swallowed-navigation`. 흐름 점검은 끌 수 없습니다.
 
 ```json
 { "disabledRules": ["html-injection"] }

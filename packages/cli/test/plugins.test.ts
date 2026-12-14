@@ -61,7 +61,7 @@ describe("규칙 플러그인", () => {
     const plugins = await loadPluginRules(dir, ["./mangbo/rules.mjs"]);
     assert.deepEqual(plugins.map((rule) => rule.id), ["unguarded-json-parse"]);
     const rules = activeRules(plugins, []);
-    assert.deepEqual(rules.map((rule) => rule.id), ["effect-cleanup", "unhandled-promise", "html-injection", "open-redirect", "unguarded-json-parse"]);
+    assert.deepEqual(rules.map((rule) => rule.id), ["effect-cleanup", "unhandled-promise", "html-injection", "open-redirect", "swallowed-navigation", "unguarded-json-parse"]);
   });
 
   it("플러그인 규칙의 구조 신호로 모델 없이 경보하고, 경보 종류는 규칙이 정한다", async () => {
@@ -86,7 +86,7 @@ describe("규칙 플러그인", () => {
   });
 
   it("기본 규칙을 끌 수 있고, id가 겹치면 거부한다", () => {
-    assert.deepEqual(activeRules([], ["html-injection"]).map((rule) => rule.id), ["effect-cleanup", "unhandled-promise", "open-redirect"]);
+    assert.deepEqual(activeRules([], ["html-injection"]).map((rule) => rule.id), ["effect-cleanup", "unhandled-promise", "open-redirect", "swallowed-navigation"]);
     const clash = { id: "html-injection", alarm: "sky" as const, sites: () => [] };
     assert.throws(() => activeRules([clash], []), PluginError);
   });
