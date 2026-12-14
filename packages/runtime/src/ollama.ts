@@ -75,3 +75,12 @@ function parseJson<T>(content: string): T {
     throw new InvalidModelOutputError("JSON 파싱 실패");
   }
 }
+
+/** 모델을 메모리에서 바로 내린다. 16GB 맥에서 리뷰가 끝난 뒤 다른 작업에 메모리를 돌려준다. */
+export async function unloadModel(model: string, baseUrl: string = DEFAULT_BASE_URL): Promise<void> {
+  await fetch(`${baseUrl}/api/generate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model, keep_alive: 0 }),
+  });
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@mangbo/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mangbo": "src/main.ts"
+  }
+}
