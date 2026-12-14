@@ -46,7 +46,7 @@ error: failed to push some refs
 
 - **🔒 Local only** — Runs on a local LLM through [Ollama](https://ollama.com). Your code never leaves your machine, and there is no API bill.
 - **🎯 Low false positives first** — Suspicious spots are chosen deterministically, and when the code structure settles the question, the model is never asked. When it is asked, it gets one narrow question three times, and Mangbo only raises an alarm if all three answers agree.
-- **🕳️ Burrow Map** — Finds what your change breaks *outside the diff*: types, page links, event and Context pairs, the Next.js server/client boundary, and flows you declare, compared before and after the change.
+- **🕳️ Burrow Map** — Finds what your change breaks *outside the diff*: types, page links, event and Context pairs, the Next.js server/client boundary and route params, and flows you declare, compared before and after the change.
 - **⚛️ Frontend first** — TypeScript, JavaScript, React, Next.js.
 - **🪶 Small model** — The default model `qwen3.5:9b` runs on a 16 GB Mac, and Mangbo unloads it as soon as the patrol ends.
 
