@@ -112,9 +112,17 @@ function baseProgram(head: ts.Program, input: TypeBreakInput): ts.Program {
   return ts.createProgram(baseRoots, options, host);
 }
 
-function diagnosticKey(diagnostic: ts.Diagnostic): string {
+/**
+ * 변경 전후에 "같은 에러"인지 가리는 열쇠.
+ * 바뀐 파일은 줄이 밀리므로 메시지까지 본다. 바뀌지 않은 파일은 같은 줄·같은 코드면 같은 에러다:
+ * 메시지에는 상대 타입이 통째로 들어가서, 원래 깨져 있던 곳(타입을 못 찾아 any로 풀린 곳 등)도
+ * 가져다 쓰는 타입이 조금만 바뀌면 문구가 달라진다.
+ */
+function diagnosticKey(diagnostic: ts.Diagnostic, changed: Set<string>): string {
+  const file = diagnostic.file?.fileName ?? "";
   const line = diagnostic.file?.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line ?? 0;
-  return `${diagnostic.file?.fileName}:${line}:${diagnostic.code}:${ts.flattenDiagnosticMessageText(diagnostic.messageText, " ")}`;
+  const location = `${file}:${line}:${diagnostic.code}`;
+  return changed.has(file) ? `${location}:${ts.flattenDiagnosticMessageText(diagnostic.messageText, " ")}` : location;
 }
 
 function errorsIn(program: ts.Program, files: string[]): ts.Diagnostic[] {
@@ -166,10 +174,10 @@ export function checkTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = bu
   if (missingDependencyFiles >= BROKEN_ENVIRONMENT_MIN_FILES && missingDependencyFiles >= candidates.length * BROKEN_ENVIRONMENT_SHARE) {
     return { breaks: [], unreliable: { files: missingDependencyFiles, candidates: candidates.length } };
   }
-  const before = new Set(baseErrors.map(diagnosticKey));
+  const before = new Set(baseErrors.map((diagnostic) => diagnosticKey(diagnostic, changed)));
 
   const breaks = errorsIn(head, candidates)
-    .filter((diagnostic) => !before.has(diagnosticKey(diagnostic)))
+    .filter((diagnostic) => !before.has(diagnosticKey(diagnostic, changed)))
     .map((diagnostic) => {
       const file = diagnostic.file!.fileName;
       return {

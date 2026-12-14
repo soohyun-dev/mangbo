@@ -134,6 +134,17 @@ describe("흐름 점검: diff 밖에서 새로 깨진 파일", () => {
     assert.deepEqual(result, []);
   });
 
+  it("원래 깨져 있던 줄은 가져다 쓰는 타입이 바뀌어 문구가 달라져도 새 끊김이 아니다 (inbox-zero)", () => {
+    const result = breaks(
+      {
+        "src/provider.ts": "export function provide(props: { locale: string; messages?: string[]; extra?: string[] }) { return props.locale; }\n",
+        "src/page.ts": 'import { provide } from "./provider";\nexport const value = provide({ messages: [] });\n',
+      },
+      { "src/provider.ts": "export function provide(props: { locale: string; messages: string[] }) { return props.locale; }\n" },
+    );
+    assert.deepEqual(result, []);
+  });
+
   it("바뀐 파일 자체의 에러는 흐름 점검 대상이 아니다 (편집기가 이미 보여 준다)", () => {
     const result = breaks(
       { "src/draws.ts": "export const count: string = 1;\n" },
