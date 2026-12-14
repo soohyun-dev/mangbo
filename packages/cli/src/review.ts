@@ -6,7 +6,7 @@ import { narrateInKorean } from "../../core/src/narrate.ts";
 import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
 import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
-import { buildSnapshots, findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
+import { buildSnapshots, checkTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import {
   type ConfigCache,
   configFileFor,
@@ -146,9 +146,24 @@ function projectBreaks(
   });
   const flowCheck = findFlowBreaks(snapshots, root, flows, new Set(input.changedFiles));
   const flowBreaks = flowCheck.breaks.map((item) => ({ ...toBreak(item), via: undefined }));
+  const typeCheck = checkTypeBreaks(input, snapshots);
+  const notices = flowCheck.problems.map((problem) => inLanguage(problem, language));
+  if (typeCheck.unreliable) {
+    const project = relative(root, projectDir) || ".";
+    const { files, candidates } = typeCheck.unreliable;
+    notices.push(
+      inLanguage(
+        {
+          en: `Skipped type breaks in \`${project}\`: ${files} of ${candidates} files already fail to find dependency types (not installed or generated yet, e.g. \`prisma generate\`).`,
+          ko: `\`${project}\`의 타입 끊김 검사를 건너뛰었다: 파일 ${candidates}개 중 ${files}개가 이미 의존성 타입을 찾지 못한다 (설치·생성 전일 수 있다. 예: \`prisma generate\`).`,
+        },
+        language,
+      ),
+    );
+  }
   return {
-    breaks: [...[...findTypeBreaks(input, snapshots), ...findPairBreaks(snapshots)].map(toBreak), ...flowBreaks],
-    notices: flowCheck.problems.map((problem) => inLanguage(problem, language)),
+    breaks: [...[...typeCheck.breaks, ...findPairBreaks(snapshots)].map(toBreak), ...flowBreaks],
+    notices,
   };
 }
 

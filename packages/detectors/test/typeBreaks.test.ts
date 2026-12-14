@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { findTypeBreaks } from "../src/burrow/typeBreaks.ts";
+import { checkTypeBreaks, findTypeBreaks } from "../src/burrow/typeBreaks.ts";
 
 const TSCONFIG = JSON.stringify({ compilerOptions: { strict: true, noEmit: true, module: "esnext", moduleResolution: "bundler" }, include: ["src"] });
 
@@ -62,6 +62,42 @@ describe("흐름 점검: diff 밖에서 새로 깨진 파일", () => {
         "src/__tests__/page.ts": 'import { latest } from "../draws";\nexport const n: number = latest.round;\n',
         "src/tests/helpers/ui.ts": 'import { latest } from "../../draws";\nexport const n: number = latest.round;\n',
         "src/test-utils.ts": 'import { latest } from "./draws";\nexport const n: number = latest.round;\n',
+        "src/page.ts": 'import { latest } from "./draws";\nexport const title = `${latest.round}회`;\n',
+      },
+      { "src/draws.ts": "export interface Draw { round: number }\nexport const latest: Draw = { round: 1 };\n" },
+    );
+    assert.deepEqual(
+      result.map((item) => item.file),
+      ["src/page.ts"],
+    );
+  });
+
+  it("의존성 타입을 찾지 못하는 파일이 많으면 타입 비교를 건너뛴다 (prisma generate 전)", () => {
+    const page = (name: string) => [
+      `src/${name}.ts`,
+      `import type { Row } from "@generated/client";\nimport { latest } from "./draws";\nexport const ${name}: Row = latest.round as never;\n`,
+    ];
+    const head = Object.fromEntries([
+      ["src/draws.ts", "export interface Draw { drawNo: number }\nexport const latest: Draw = { drawNo: 1 };\n"],
+      ...["a", "b", "c", "d", "e"].map(page),
+    ]);
+    const base = { "src/draws.ts": "export interface Draw { round: number }\nexport const latest: Draw = { round: 1 };\n" };
+    const dir = project(head);
+    dirs.push(dir);
+    const check = checkTypeBreaks({
+      projectDir: dir,
+      changedFiles: [join(dir, "src/draws.ts")],
+      baseContent: (file) => base[file.slice(dir.length + 1) as keyof typeof base],
+    });
+    assert.deepEqual(check.breaks, []);
+    assert.deepEqual(check.unreliable, { files: 5, candidates: 5 });
+  });
+
+  it("의존성을 못 찾는 파일이 한두 개면 그대로 비교한다", () => {
+    const result = breaks(
+      {
+        "src/draws.ts": "export interface Draw { drawNo: number }\nexport const latest: Draw = { drawNo: 1 };\n",
+        "src/carousel.ts": 'import "embla-carousel-react";\nimport { latest } from "./draws";\nexport const n = latest.drawNo;\n',
         "src/page.ts": 'import { latest } from "./draws";\nexport const title = `${latest.round}회`;\n',
       },
       { "src/draws.ts": "export interface Draw { round: number }\nexport const latest: Draw = { round: 1 };\n" },
