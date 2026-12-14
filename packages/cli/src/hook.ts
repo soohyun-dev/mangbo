@@ -7,7 +7,8 @@ export const HOOK_MARKER = "# mangbo pre-push hook";
 
 export type HookPlan =
   | { action: "write"; path: string }
-  | { action: "skip"; reason: string };
+  | { action: "skip"; reason: "hooks-path"; hooksPath: string }
+  | { action: "skip"; reason: "existing-hook" };
 
 /** 실패는 호출한 쪽이 처리한다: git의 오류 문구가 사용자 화면에 새지 않게 stderr를 받아 둔다 */
 function git(args: string[], cwd: string): string {
@@ -31,10 +32,10 @@ ${reviewCommand}
  */
 export function planHook(path: string, hooksPathSetting: string, existing: string | undefined): HookPlan {
   if (hooksPathSetting) {
-    return { action: "skip", reason: `훅 폴더를 다른 도구가 관리한다 (core.hooksPath=${hooksPathSetting})` };
+    return { action: "skip", reason: "hooks-path", hooksPath: hooksPathSetting };
   }
   if (existing !== undefined && !existing.includes(HOOK_MARKER)) {
-    return { action: "skip", reason: "이미 다른 pre-push 훅이 있다" };
+    return { action: "skip", reason: "existing-hook" };
   }
   return { action: "write", path };
 }

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Flow } from "../../detectors/src/burrow/flows.ts";
+import type { Language } from "../../detectors/src/index.ts";
 
 /** 레포의 .mangbo/config.json. 모든 값은 선택이고, 명령줄 옵션이 우선한다. */
 export interface MangboConfig {
@@ -16,6 +17,8 @@ export interface MangboConfig {
   disabledRules: string[];
   /** 굴 지도가 지킬 흐름: 함수 이름의 사슬 */
   flows: Flow[];
+  /** 보고 언어. 없으면 시스템 언어(한국어면 ko, 아니면 en) */
+  language?: Language;
 }
 
 const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [], flows: [] };
@@ -47,5 +50,6 @@ export function readConfig(repoRoot: string): MangboConfig {
     plugins: stringList(raw.plugins),
     disabledRules: stringList(raw.disabledRules),
     flows: flowList(raw.flows),
+    language: raw.language === "ko" || raw.language === "en" ? raw.language : undefined,
   };
 }

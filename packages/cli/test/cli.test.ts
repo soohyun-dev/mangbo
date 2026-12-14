@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { parseUnifiedDiff } from "../src/diff.ts";
 import { readConfig } from "../src/config.ts";
+import { systemLanguage } from "../src/messages.ts";
 import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
 import { recordPatrol } from "../src/streak.ts";
 import { blobLink, COMMENT_MARKER, formatMarkdown } from "../src/markdown.ts";
@@ -261,6 +262,7 @@ describe("설정과 연속 기록", () => {
       plugins: ["./rules.mjs"],
       disabledRules: ["html-injection"],
       flows: [{ name: "로그인", steps: ["src/a.ts#login", "src/b.ts#save"] }],
+      language: undefined,
     });
     rmSync(dir, { recursive: true, force: true });
   });
@@ -273,5 +275,50 @@ describe("연쇄 경보", () => {
     assert.equal(breakLocation({ ...chained, via: [] }), "src/page.ts:2");
     const body = formatMarkdown({ fileCount: 1, changedLineCount: 1, siteCount: 0, alarms: [], burrowBreaks: [chained], elapsedMs: 0 });
     assert.match(body, /`src\/page\.ts:2` ← `src\/index\.ts` ← `src\/format\.ts`/);
+  });
+});
+
+describe("영어 보고", () => {
+  const summary = {
+    fileCount: 1,
+    changedLineCount: 3,
+    siteCount: 1,
+    burrowBreaks: [{ file: "src/page.ts", line: 2, message: "Property 'bonus' does not exist.", cause: "src/types.ts" }],
+    elapsedMs: 0,
+    alarms: [
+      {
+        file: "src/useDraws.ts",
+        assessment: {
+          site: { ruleId: "unhandled-promise", startLine: 12, endLine: 12, question: "" },
+          alarm: "ground" as const,
+          confirmed: true,
+          votesCast: 3,
+          failureScenario: "If the import fails, the screen stays loading.",
+          elapsedMs: 0,
+          decidedBy: "model" as const,
+          severity: "critical" as const,
+        },
+      },
+    ],
+  };
+
+  it("터미널 보고를 영어로", () => {
+    const report = formatReport(summary, { persona: true, language: "en" });
+    assert.match(report, /Shift started\. Patrolled 1 file, 3 changed lines\./);
+    assert.match(report, /🐍 Ground alarm — src\/useDraws\.ts:12  \(3\/3 votes\)/);
+    assert.match(report, /\(Burrow Map\)/);
+    assert.match(report, /🚨 2 alarms\./);
+    assert.doesNotMatch(report, /[가-힣]/);
+  });
+
+  it("PR 코멘트와 담백한 보고도 영어로", () => {
+    assert.doesNotMatch(formatMarkdown(summary, undefined, "en"), /[가-힣]/);
+    assert.doesNotMatch(formatReport(summary, { persona: false, language: "en" }), /[가-힣]/);
+  });
+
+  it("설정이 없으면 시스템 언어를 따른다", () => {
+    assert.equal(systemLanguage({ LANG: "ko_KR.UTF-8" }), "ko");
+    assert.equal(systemLanguage({ LANG: "en_US.UTF-8" }), "en");
+    assert.equal(systemLanguage({ LC_ALL: "ko_KR.UTF-8", LANG: "en_US.UTF-8" }), "ko");
   });
 });
