@@ -15,6 +15,9 @@ export interface JsonChatResult<T> {
 /** 모델이 쓸 만한 답을 내지 못한 경우 (출력 폭주, 잘림, JSON 깨짐, 시간 초과) */
 export class InvalidModelOutputError extends Error {}
 
+/** 로컬 모델 서버(Ollama)에 닿지 않는다: 꺼져 있거나 주소가 틀렸다 */
+export class ModelUnavailableError extends Error {}
+
 const DEFAULT_BASE_URL = "http://localhost:11434";
 const DEFAULT_CONTEXT_TOKENS = 8192;
 /** 판정 하나에 필요한 출력은 100토큰 안팎이다. 이를 넘으면 폭주로 본다. */
@@ -72,7 +75,7 @@ async function requestOnce<T>(request: JsonChatRequest, baseUrl: string): Promis
     if (error instanceof DOMException && error.name === "TimeoutError") {
       throw new InvalidModelOutputError(`응답 시간 초과 (${REQUEST_TIMEOUT_MS / 1000}초)`);
     }
-    throw error;
+    throw new ModelUnavailableError(`Ollama(${baseUrl})에 연결할 수 없다`);
   });
 
   if (response.status >= 500) {
@@ -108,4 +111,13 @@ export async function unloadModel(model: string, baseUrl: string = DEFAULT_BASE_
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ model, keep_alive: 0 }),
   });
+}
+
+/** 받아 둔 모델 이름 목록. 서버에 닿지 않으면 ModelUnavailableError */
+export async function installedModels(baseUrl: string = DEFAULT_BASE_URL): Promise<string[]> {
+  const response = await fetch(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(5_000) }).catch(() => {
+    throw new ModelUnavailableError(`Ollama(${baseUrl})에 연결할 수 없다`);
+  });
+  const body = (await response.json()) as { models: { name: string }[] };
+  return body.models.map((model) => model.name);
 }
