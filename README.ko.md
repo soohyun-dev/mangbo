@@ -101,7 +101,7 @@ mangbo pr 42               # GitHub PR #42 순찰 (--post: PR 코멘트로 게�
 
 ## 상태
 
-**v0.1.0** — [npm](https://www.npmjs.com/package/mangbo)에 배포되었습니다. 로컬 순찰, push 전 훅, PR 코멘트, 굴 지도까지 동작합니다. 다음 계획은 [로드맵](docs/PLAN.md)에 있습니다.
+**v0.2** — [npm](https://www.npmjs.com/package/mangbo)에 배포되었습니다. 로컬 순찰, push 전 훅, PR 코멘트, 규칙 플러그인, 굴 지도까지 동작합니다. 다음 계획은 [로드맵](docs/PLAN.md)에 있습니다.
 
 ## 기여
 
