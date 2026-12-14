@@ -8,6 +8,7 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 | Alarm | Rule | Severity |
 |---|---|---|
 | 🦅 Sky alarm | [`html-injection`](#html-injection) | critical |
+| 🦅 Sky alarm | [`open-redirect`](#open-redirect) | critical |
 | 🐍 Ground alarm | [`unhandled-promise`](#unhandled-promise) | critical or minor |
 | 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
 | 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
@@ -33,6 +34,26 @@ return <div dangerouslySetInnerHTML={{ __html: `<b>${q}</b>` }} />;
 - the value is a string constant, a template without interpolation, or an imported value (fixed at build time)
 - the value comes from `sanitize(...)`
 - the value serializes an existing DOM element (`svg.outerHTML`). This is accepted only when the type is a DOM element
+
+---
+
+## `open-redirect`
+
+🦅 A value the user controls (URL query, form) decides where the page redirects. An attacker sends a link on your domain that lands on their phishing page.
+
+**Where it looks**: `redirect()`·`permanentRedirect()`, `NextResponse.redirect()`, `router.push()`·`router.replace()`, `location.href =`, `location.assign()`·`location.replace()`, when the value comes from `searchParams`, `useSearchParams()`, `query` or `formData`
+
+```ts
+// 🦅 alarm: ?next=@evil.example turns this into https://your.site@evil.example
+const next = requestUrl.searchParams.get("next");
+return NextResponse.redirect(requestUrl.origin + next);
+```
+
+**Stays quiet when**
+
+- the value goes through a check whose name says so (`isSafeRedirect(next)`, `sanitizeRedirectTo(...)`, `isValidInternalRedirect(...)`), either around the redirect or as an early return before it
+- the value is placed after a fixed path (`` `/workspace/${slug}` ``, `"/app/" + next`), or only its `pathname` is used
+- a path starting with just `/` (`` `/${next}` ``) is still a spot: `next=/evil.example` makes it `//evil.example`
 
 ---
 
