@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { assessSource, type SiteAssessment } from "../../core/src/assess.ts";
-import { parseSource } from "../../detectors/src/index.ts";
+import { parseSource, projectProgram } from "../../detectors/src/index.ts";
 
 const DEFAULT_MODEL = "qwen3.5:9b";
 const SOURCE_FILE = /\.(ts|tsx)$/;
@@ -36,20 +36,21 @@ async function main(): Promise<void> {
   const model = modelArg ?? DEFAULT_MODEL;
 
   const files = listSourceFiles(root);
+  // 다른 파일의 정의를 따라가고 타입을 확인하기 위한 프로젝트 전체 Program
+  const program = projectProgram(root, files);
+  const checker = program.getTypeChecker();
   const alarms: ScanAlarm[] = [];
   let siteCount = 0;
   let judgedByModel = 0;
   let elapsedMs = 0;
 
   for (const file of files) {
-    const sourceFile = parseSource(readFileSync(file, "utf8"), file);
-    const assessments = await assessSource(sourceFile, {
-      model,
-      votes: 3,
-      challenges: 0,
-      temperature: 0.6,
-      useDetectors: true,
-    });
+    const sourceFile = program.getSourceFile(file) ?? parseSource(readFileSync(file, "utf8"), file);
+    const assessments = await assessSource(
+      sourceFile,
+      { model, votes: 3, challenges: 0, temperature: 0.6, useDetectors: true },
+      checker,
+    );
     siteCount += assessments.length;
     judgedByModel += assessments.filter((assessment) => assessment.decidedBy === "model").length;
     elapsedMs += assessments.reduce((sum, assessment) => sum + assessment.elapsedMs, 0);
