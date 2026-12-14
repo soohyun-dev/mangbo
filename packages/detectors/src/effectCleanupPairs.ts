@@ -20,15 +20,72 @@ function directRegistrations(body: ts.Block): Registration[] {
   return registrations;
 }
 
-/** effect 안의 중첩 함수(핸들러 등)에서 등록하면 언제 몇 번 등록될지 구조만으로는 알 수 없다. */
-function registersInNestedFunction(body: ts.Block, direct: Registration[]): boolean {
-  let total = 0;
+/** effect 안의 중첩 함수(핸들러 등)에서 하는 등록 */
+function nestedRegistrations(body: ts.Block, direct: Registration[]): Registration[] {
+  const directCalls = new Set(direct.map((registration) => registration.call));
+  const nested: Registration[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && asRegistration(node)) total++;
+    const registration = ts.isCallExpression(node) ? asRegistration(node) : undefined;
+    if (registration && !directCalls.has(registration.call)) nested.push(registration);
     node.forEachChild(visit);
   };
   body.forEachChild(visit);
-  return total > direct.length;
+  return nested;
+}
+
+/** `{ once: true }`로 등록한 리스너는 한 번 실행되면 스스로 해제된다 */
+function isOnceListener(registration: Registration): boolean {
+  if (registration.kind !== "listener") return false;
+  const options = registration.call.arguments[2];
+  return (
+    options !== undefined &&
+    ts.isObjectLiteralExpression(options) &&
+    options.properties.some(
+      (property) =>
+        ts.isPropertyAssignment(property) &&
+        property.name.getText() === "once" &&
+        property.initializer.kind === ts.SyntaxKind.TrueKeyword,
+    )
+  );
+}
+
+/**
+ * 중첩 함수 안의 등록은 언제 몇 번 될지 구조만으로는 모른다. 다만 다음은 횟수와 상관없이 정리된다.
+ * - observer.observe(...): cleanup의 observer.disconnect()가 모든 관찰을 한 번에 끊는다
+ * - once 리스너: 스스로 해제된다
+ */
+function isReleasedRegardlessOfCount(registration: Registration, cleanups: ts.Node[]): boolean {
+  if (isOnceListener(registration)) return true;
+  if (registration.kind !== "observer") return false;
+  return cleanups.some((cleanup) => {
+    let disconnects = false;
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        calleeName(node) === "disconnect" &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        normalizeReference(node.expression.expression.getText()) === registration.target
+      ) {
+        disconnects = true;
+      }
+      node.forEachChild(visit);
+    };
+    visit(cleanup);
+    return disconnects;
+  });
+}
+
+/**
+ * `return api.onStateChange(selector, callback)`: 구독 호출의 결과(해제 함수)를 그대로 cleanup으로 돌려준다.
+ * RxJS subscribe처럼 객체를 돌려주는 API도 있으므로, 타입 정보로 결과가 함수임을 확인할 때만 해제로 본다.
+ */
+function returnsOwnUnsubscribe(registration: Registration, checker?: ts.TypeChecker): boolean {
+  if (registration.kind !== "subscription" || !checker) return false;
+  const parent = registration.call.parent;
+  if (!ts.isReturnStatement(parent)) return false;
+  const type = checker.getTypeAtLocation(registration.call);
+  if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return false;
+  return type.getCallSignatures().length > 0;
 }
 
 function returnStatements(body: ts.Block): ts.ReturnStatement[] {
@@ -119,12 +176,13 @@ function isReleasedOnEveryPath(registration: Registration, returns: ts.ReturnSta
 
 /**
  * useEffect의 등록과 해제가 짝을 이루는지 구조로 확인한다.
- * - 모든 등록이 모든 경로에서 해제되고, 핸들러가 나중에 얻은 자원 핸들도 cleanup이 다루면 안전
+ * - 모든 등록이 모든 경로에서 해제되고(once 리스너, 해제 함수를 그대로 반환하는 구독 포함),
+ *   중첩 함수 안의 등록도 횟수와 상관없이 정리되며, 핸들러가 나중에 얻은 자원 핸들도 cleanup이 다루면 안전
  *   (조기 반환 + cleanup 패턴을 작은 모델이 자주 오독한다)
  * - 전역 대상(window·document 리스너, setInterval)에 등록하고 cleanup을 아예 반환하지 않으면 경보
  * - 그 밖에는 신호를 내지 않고 LLM 판정에 맡긴다
  */
-export function detectEffectCleanupPairs(sourceFile: ts.SourceFile): Signal[] {
+export function detectEffectCleanupPairs(sourceFile: ts.SourceFile, checker?: ts.TypeChecker): Signal[] {
   const signals: Signal[] = [];
 
   const visit = (node: ts.Node): void => {
@@ -135,9 +193,16 @@ export function detectEffectCleanupPairs(sourceFile: ts.SourceFile): Signal[] {
 
     const body = callback.body;
     const registrations = directRegistrations(body);
-    if (registrations.length === 0 || registersInNestedFunction(body, registrations)) return;
+    if (registrations.length === 0) return;
 
     const returns = returnStatements(body);
+    const cleanups = returns.flatMap((statement) =>
+      statement.expression && isFunctionLiteral(statement.expression) ? [statement.expression] : [],
+    );
+    const nestedReleased = nestedRegistrations(body, registrations).every((registration) =>
+      isReleasedRegardlessOfCount(registration, cleanups),
+    );
+    if (!nestedReleased) return;
     const line = lineOf(sourceFile, node);
 
     const cleanupText = returns
@@ -146,7 +211,12 @@ export function detectEffectCleanupPairs(sourceFile: ts.SourceFile): Signal[] {
       .join("\n");
     const laterHandlesReleased = handlesAcquiredLater(body).every((handle) => cleanupText.includes(handle));
 
-    if (laterHandlesReleased && registrations.every((registration) => isReleasedOnEveryPath(registration, returns))) {
+    const released = (registration: Registration): boolean =>
+      isOnceListener(registration) ||
+      returnsOwnUnsubscribe(registration, checker) ||
+      isReleasedOnEveryPath(registration, returns);
+
+    if (laterHandlesReleased && registrations.every(released)) {
       signals.push({
         detectorId: "effect-cleanup-pairs",
         ruleId: "effect-cleanup",

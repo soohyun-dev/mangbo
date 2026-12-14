@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { detectEffectCleanupPairs } from "../src/effectCleanupPairs.ts";
-import { findSites, parseSource } from "../src/index.ts";
+import { findSites, parseSource, typedSnippet } from "../src/index.ts";
 
 function kinds(code: string): string[] {
   return detectEffectCleanupPairs(parseSource(code)).map((signal) => signal.kind);
@@ -122,5 +122,62 @@ describe("핸들러 안의 콜백 prop 호출", () => {
       }
     }, [onCloseRequest]);`;
     assert.deepEqual(kinds(code), ["safe"]);
+  });
+});
+
+describe("중첩 함수 안의 등록과 구독 반환", () => {
+  it("중첩 함수에서 observe해도 cleanup이 그 observer를 disconnect하면 안전", () => {
+    const code = `useEffect(() => {
+      const observer = new ResizeObserver(update);
+      observer.observe(region);
+      const observeItems = () => { for (const item of items()) observer.observe(item); };
+      observeItems();
+      return () => observer.disconnect();
+    }, []);`;
+    assert.deepEqual(kinds(code), ["safe"]);
+  });
+
+  it("중첩 함수에서 리스너를 등록하면 횟수를 몰라 안전이 아니다", () => {
+    const code = `useEffect(() => {
+      node.addEventListener("scroll", onScroll);
+      const later = () => window.addEventListener("resize", onResize);
+      later();
+      return () => node.removeEventListener("scroll", onScroll);
+    }, []);`;
+    assert.deepEqual(kinds(code), []);
+  });
+
+  it("once 리스너는 스스로 해제된다", () => {
+    const code = `useEffect(() => {
+      const wait = () => new Promise((resolve) => window.addEventListener("focus", () => resolve(null), { once: true }));
+      wait();
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, []);`;
+    assert.deepEqual(kinds(code), ["safe"]);
+  });
+
+  it("해제 함수를 돌려주는 구독을 그대로 반환하면 타입 정보가 있을 때 안전", () => {
+    const code = `
+      declare const api: { onStateChange(selector: string, callback: (value: number) => void): () => void };
+      declare function useEffect(effect: () => void | (() => void), deps: unknown[]): void;
+      useEffect(() => {
+        if (!api) return;
+        return api.onStateChange("zoom", (value) => console.log(value));
+      }, []);`;
+    const { sourceFile, checker } = typedSnippet(code);
+    assert.deepEqual(detectEffectCleanupPairs(sourceFile, checker).map((signal) => signal.kind), ["safe"]);
+    assert.deepEqual(kinds(code), [], "타입 정보가 없으면 확정하지 않는다");
+  });
+
+  it("객체를 돌려주는 구독(RxJS)을 반환하면 안전이 아니다", () => {
+    const code = `
+      declare const source: { subscribe(callback: (value: number) => void): { unsubscribe(): void } };
+      declare function useEffect(effect: () => void | (() => void), deps: unknown[]): void;
+      useEffect(() => {
+        return source.subscribe((value) => console.log(value));
+      }, []);`;
+    const { sourceFile, checker } = typedSnippet(code);
+    assert.deepEqual(detectEffectCleanupPairs(sourceFile, checker), []);
   });
 });
