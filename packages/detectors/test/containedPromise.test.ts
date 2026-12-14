@@ -139,6 +139,12 @@ describe("실패를 내부에서 처리하는 라이브러리 호출", () => {
       "node_modules/react-hook-form/package.json": JSON.stringify({ name: "react-hook-form", types: "index.d.ts" }),
       "node_modules/react-hook-form/index.d.ts":
         "export type UseFormTrigger = (name?: string) => Promise<boolean>;\nexport declare function useForm(): { trigger: UseFormTrigger };\n",
+      "node_modules/nuqs/package.json": JSON.stringify({ name: "nuqs", types: "index.d.ts" }),
+      "node_modules/nuqs/index.d.ts":
+        "type SetValues<T> = (values: Partial<T> | null, options?: object) => Promise<URLSearchParams>;\nexport declare function useQueryStates<T>(keys: T): [T, SetValues<T>];\n",
+      "node_modules/react-call/package.json": JSON.stringify({ name: "react-call", types: "index.d.ts" }),
+      "node_modules/react-call/index.d.ts":
+        "declare type CallFunction<Props, Response> = (props: Props) => Promise<Response>;\nexport declare function createCallable<Props, Response>(component: unknown): { call: CallFunction<Props, Response> };\n",
       "page.tsx": code,
     };
     for (const [file, text] of Object.entries(files)) {
@@ -172,6 +178,20 @@ export function Page() {
   }} />;
 }`;
     assert.deepEqual(safeLines(code), []);
+  });
+
+  it("nuqs setter와 react-call의 call()은 reject하지 않는다", () => {
+    const code = `import { useQueryStates } from "nuqs";
+import { createCallable } from "react-call";
+const UploadDialog = createCallable<{ formId: string }, string | null>(null);
+export function Page() {
+  const [filters, setFilters] = useQueryStates({ page: 1 });
+  return <button onClick={() => {
+    void setFilters({ page: 2 });
+    void UploadDialog.call({ formId: "a" });
+  }} />;
+}`;
+    assert.deepEqual(safeLines(code), [7, 8]);
   });
 
   it("react-hook-form trigger()는 검증 실패를 false로 돌려준다", () => {

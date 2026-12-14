@@ -30,10 +30,14 @@ import { findPromiseSiteTargets } from "./sites/promiseSites.ts";
  * - SWR `mutate()`: 인자 없이 부르면 다시 가져오기만 한다. fetcher 실패는 SWR이 잡아 error 상태로 둔다
  *   (데이터나 함수를 넘기면 그 실패는 다시 던지므로 제외)
  * - react-hook-form `trigger()`: 검증 실패는 false로 돌려준다
+ * - nuqs `useQueryState(s)`의 setter: URL 갱신이 끝나면 새 URLSearchParams로 풀린다
+ * - react-call `Dialog.call()`: 대화상자가 닫힐 때 응답으로 풀린다 (reject 경로가 없다)
  */
 const NEVER_REJECTING: { packages: RegExp; names: Set<string>; maxArguments: number }[] = [
   { packages: /\/node_modules\/swr\//, names: new Set(["mutate", "KeyedMutator"]), maxArguments: 0 },
   { packages: /\/node_modules\/react-hook-form\//, names: new Set(["trigger", "UseFormTrigger"]), maxArguments: 2 },
+  { packages: /\/node_modules\/nuqs\//, names: new Set(["SetValues", "UseQueryStateReturn"]), maxArguments: 2 },
+  { packages: /\/node_modules\/react-call\//, names: new Set(["CallFunction"]), maxArguments: 1 },
 ];
 
 class ContainmentProver {
