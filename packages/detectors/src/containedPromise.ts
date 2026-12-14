@@ -33,12 +33,14 @@ import { findPromiseSiteTargets } from "./sites/promiseSites.ts";
  * - nuqs `useQueryState(s)`의 setter: URL 갱신이 끝나면 새 URLSearchParams로 풀린다
  * - react-call `Dialog.call()`: 대화상자가 닫힐 때 응답으로 풀린다 (reject 경로가 없다)
  * - Next.js Pages Router `router.push/replace`: 이동 실패는 Next가 처리하고(전체 새로고침) boolean으로 풀린다
+ * - TanStack Query `refetch()`: 실패는 결과의 error로 돌려준다 (`{ throwOnError: true }`를 넘기면 던지므로 인자 없을 때만)
  */
 const NEVER_REJECTING: { packages: RegExp; names: Set<string>; maxArguments: number }[] = [
   { packages: /\/node_modules\/swr\//, names: new Set(["mutate", "KeyedMutator"]), maxArguments: 0 },
   { packages: /\/node_modules\/react-hook-form\//, names: new Set(["trigger", "UseFormTrigger"]), maxArguments: 2 },
   { packages: /\/node_modules\/nuqs\//, names: new Set(["SetValues", "UseQueryStateReturn"]), maxArguments: 2 },
   { packages: /\/node_modules\/react-call\//, names: new Set(["CallFunction"]), maxArguments: 1 },
+  { packages: /\/node_modules\/@tanstack\/query-core\//, names: new Set(["refetch"]), maxArguments: 0 },
   { packages: /\/node_modules\/next\/dist\/shared\/lib\/router\//, names: new Set(["push", "replace"]), maxArguments: 3 },
 ];
 

@@ -149,6 +149,9 @@ describe("실패를 내부에서 처리하는 라이브러리 호출", () => {
       "node_modules/next/router.d.ts": 'export { useRouter } from "./dist/shared/lib/router/router";\n',
       "node_modules/next/dist/shared/lib/router/router.d.ts":
         "export default class Router { push(url: string, as?: string, options?: object): Promise<boolean>; }\nexport declare function useRouter(): Router;\n",
+      "node_modules/@tanstack/query-core/package.json": JSON.stringify({ name: "@tanstack/query-core", types: "index.d.ts" }),
+      "node_modules/@tanstack/query-core/index.d.ts":
+        "export interface QueryObserverResult { error: unknown }\nexport interface UseQueryResult { refetch: (options?: { throwOnError?: boolean }) => Promise<QueryObserverResult> }\nexport declare function useQuery(options: object): UseQueryResult;\n",
       "page.tsx": code,
     };
     for (const [file, text] of Object.entries(files)) {
@@ -204,6 +207,18 @@ export function Page() {
   const router = useRouter();
   return <button onClick={() => {
     void router.push("/documents/1");
+  }} />;
+}`;
+    assert.deepEqual(safeLines(code), [5]);
+  });
+
+  it("TanStack Query refetch()는 reject하지 않고, throwOnError를 넘기면 모른다 (formbricks)", () => {
+    const code = `import { useQuery } from "@tanstack/query-core";
+export function Preview() {
+  const preview = useQuery({});
+  return <button onClick={() => {
+    void preview.refetch();
+    void preview.refetch({ throwOnError: true });
   }} />;
 }`;
     assert.deepEqual(safeLines(code), [5]);
