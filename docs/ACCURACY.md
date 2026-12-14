@@ -12,7 +12,7 @@ All numbers use the default setup (`qwen3.5:9b`, unanimous 3 votes, detectors on
 |---|---|---|
 | False positives on real PRs | **0 across 24 PRs** | replay merged PRs as they were just before merging |
 | Alarms on real PRs | 2, **both real bugs** | every alarm opened and classified by hand |
-| Burrow Map false positives | **0 across 24 PRs** | same replay |
+| Burrow Map false positives | **0 across 24 PRs** · 11 apps, 550 PRs: 8 false at first (all fixed since), then 0 | same replay · Burrow Map alone (`--burrow-only`) |
 | Public repositories (250 PRs) | first pass: 5 alarms (0 real, 1 debatable, 4 false) and a Burrow Map flood in 2 PRs · after fixes: 6 alarms (0 real, 3 debatable, 2 false, 1 fixed since), Burrow Map 0 | replay 50 PRs each of 5 open-source repositories |
 | Unseen repositories (250 PRs) | first pass, nothing changed while measuring: 10 alarms (**0 real**, 2 debatable, 8 false) | replay 50 PRs each of 5 more repositories |
 | Unseen repositories, third set (250 PRs) | first pass: 28 alarms (**5 real**, 4 debatable, 19 false; 18 of the false from four libraries) | replay 50 PRs each of 5 more apps |
@@ -119,7 +119,16 @@ We patrol entire mature open-source codebases that the rules were never tuned on
 
 We know the causes of the remaining four false positives. Two come from types read as `any` because the downloaded sources had no dependencies installed. Two come from code that writes self-generated SVG into HTML, and one of those has since been fixed by the [DOM serialization rule](guide/alarms.md#html-injection).
 
-### 3. Breaking things on purpose: the Burrow Map
+### 3. The Burrow Map on 550 PRs
+
+`--burrow-only` replays just the Burrow Map, with no model, so it runs over many PRs quickly. We ran it on 50 PRs each of 11 apps (ai-chatbot, commerce, ui, umami, chatbot-ui, dub, openstatus, documenso, formbricks, inbox-zero, papermark), including the new server/client boundary and route param checks. Dependencies were not installed.
+
+- 8 places were reported, all false, in 3 PRs. Both causes are fixed:
+  - ai-chatbot (2): a server file imported only a constant from a module, and that module's JSX was taken as server-rendered. The boundary check now follows what renders what.
+  - inbox-zero (6): lines already broken before the change, read as `any` without installed types, looked new because the error text embeds the changed type. Unchanged files now match errors by location.
+- Rerunning the 3 PRs gives 0. In 236 PRs the type comparison was skipped with a notice, because most dependency types were missing.
+
+### 4. Breaking things on purpose: the Burrow Map
 
 In a scratch clone of a personal project, we make realistic changes and check that the Burrow Map finds every broken connection.
 
@@ -129,7 +138,7 @@ In a scratch clone of a personal project, we make realistic changes and check th
 | Delete one page | 6 links that pointed to it | 2.4s |
 | Remove one `dispatchEvent` line | 1 listener that will never run | 3.8s |
 
-### 4. Bug-fix replay: what Mangbo misses
+### 5. Bug-fix replay: what Mangbo misses
 
 PR replay shows whether Mangbo cried wolf, not whether it missed something. So we picked real bug-fix commits from public repositories, by commit message and then by reading the diff, keeping only bugs inside Mangbo's rules. We show Mangbo the code just before each fix and check whether it raises an alarm on the lines the fix changed. The cases list only the repository and commit; the code is fetched when measuring.
 
@@ -162,7 +171,7 @@ Bigger models catch more and cry wolf more. Mangbo defaults to the model with th
 ## What we don't know yet
 
 - **Unseen validation after the second round of fixes.** The unseen repositories above were then used to fix Mangbo too, so the next check needs yet another set.
-- **Recall on real code is measured on only 7 bug fixes** ([bug-fix replay](#4-bug-fix-replay-what-mangbo-misses)). That is too few to give a rate; it shows where the misses come from.
+- **Recall on real code is measured on only 7 bug fixes** ([bug-fix replay](#5-bug-fix-replay-what-mangbo-misses)). That is too few to give a rate; it shows where the misses come from.
 - **Verdicts vary a little between runs** because the model samples. Unanimous voting reduces this, but not to zero.
 - **There are only four rules.** Mangbo chose to be narrow and right rather than broad. `open-redirect` (added after the measurements above) has not been through PR replay yet. On the current code of 15 cloned repositories (about 20k files) it found 4 spots; the model raised 3 (1 real in chatbot-ui, 2 debatable in dub) and settled the guarded one in openstatus as safe.
 
@@ -177,6 +186,9 @@ node packages/eval/pr-replay/run.ts <repository> <work folder> --prs=20
 
 # a public repository cloned just for measuring: run in place, squash-merged PRs included
 node packages/eval/pr-replay/run.ts <clone> <work folder> --in-place --branch=main --prs=50
+
+# the Burrow Map only, no model (fast, many PRs)
+node packages/eval/pr-replay/run.ts <clone> <work folder> --in-place --branch=main --prs=50 --burrow-only
 
 # bug-fix replay (recall): repositories are cloned into <work folder>
 node packages/eval/fix-replay/run.ts <work folder>
