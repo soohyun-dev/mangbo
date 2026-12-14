@@ -15,7 +15,7 @@
   <a href="docs/guide/alarms.md">경보</a> ·
   <a href="docs/guide/burrow-map.md">굴 지도</a> ·
   <a href="docs/guide/how-it-works.md">동작 방식</a> ·
-  <a href="docs/M0-RESULTS.md">측정 기록</a>
+  <a href="docs/ACCURACY.md">정확도</a>
 </p>
 
 ---
@@ -85,7 +85,7 @@ git push                        # 이제 push할 때마다 망보가 순찰합�
 | 굴 지도 — 같은 PR 24개 | **오탐 0** |
 | 보지 않은 오픈소스 스캔 (excalidraw 557파일) | 의심 지점 54개 중 47개를 모델 없이 정리, 경보 6개 |
 
-측정 방법과 모든 결과, 실패한 시도까지 [측정 기록](docs/M0-RESULTS.md)에 남겨 둡니다.
+측정 방법과 한계는 [정확도](docs/ACCURACY.md)에, 모든 결과와 실패한 시도는 [측정 기록](docs/M0-RESULTS.md)에 남겨 둡니다.
 
 ## 명령어
 
