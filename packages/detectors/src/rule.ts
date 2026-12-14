@@ -11,6 +11,7 @@ import type { Message, Signal, SignalKind } from "./signal.ts";
 import { findEffectSites } from "./sites/effectSites.ts";
 import { findHtmlSinkSites } from "./sites/htmlSinkSites.ts";
 import { findPromiseSites } from "./sites/promiseSites.ts";
+import { findRedirectSites } from "./sites/redirectSites.ts";
 import type { Site } from "./sites/site.ts";
 import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
@@ -78,6 +79,11 @@ export const BUILTIN_RULES: Rule[] = [
     alarm: "sky",
     sites: (sourceFile) => findHtmlSinkSites(sourceFile),
     detect: detectWith(detectSerializedDomHtml, detectEscapedHtml),
+  },
+  {
+    id: "open-redirect",
+    alarm: "sky",
+    sites: (sourceFile) => findRedirectSites(sourceFile),
   },
 ];
 
