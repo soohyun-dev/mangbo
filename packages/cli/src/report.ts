@@ -31,9 +31,20 @@ const RULE_ALARMS: Record<string, { icon: string; label: string }> = {
   "effect-cleanup": { icon: "🦂", label: "잠복 경보" },
 };
 
-function formatAlarm({ file, assessment }: FileAlarm): string {
-  const { icon, label } = RULE_ALARMS[assessment.site.ruleId] ?? { icon: "🐍", label: "땅 경보" };
-  const how = assessment.decidedBy === "detector" ? "구조 확인" : `${assessment.votesCast}표 일치`;
+export function alarmLabel(ruleId: string): { icon: string; label: string } {
+  return RULE_ALARMS[ruleId] ?? { icon: "🐍", label: "땅 경보" };
+}
+
+/** 판정 근거: 구조로 확정했는지, 모델 투표로 확정했는지 */
+export function decisionBasis(alarm: FileAlarm): string {
+  const { assessment } = alarm;
+  return assessment.decidedBy === "detector" ? "구조 확인" : `${assessment.votesCast}표 일치`;
+}
+
+function formatAlarm(alarm: FileAlarm): string {
+  const { file, assessment } = alarm;
+  const { icon, label } = alarmLabel(assessment.site.ruleId);
+  const how = decisionBasis(alarm);
   return [`${icon} ${label} — ${file}:${assessment.site.startLine}  (${how})`, `   ${assessment.failureScenario}`].join(
     "\n",
   );
@@ -48,7 +59,7 @@ export function blocksPush(summary: ReviewSummary): boolean {
   return criticalAlarms(summary).length > 0 || summary.burrowBreaks.length > 0;
 }
 
-function minorAlarms(summary: ReviewSummary): FileAlarm[] {
+export function minorAlarms(summary: ReviewSummary): FileAlarm[] {
   return summary.alarms.filter((alarm) => alarm.assessment.severity === "minor");
 }
 
@@ -67,7 +78,7 @@ export function groupBreaksByCause(breaks: BurrowBreak[]): Map<string, BurrowBre
   return groups;
 }
 
-function mostCommonMessage(breaks: BurrowBreak[]): string {
+export function mostCommonMessage(breaks: BurrowBreak[]): string {
   const counts = new Map<string, number>();
   for (const { message } of breaks) counts.set(message, (counts.get(message) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1])[0][0];
