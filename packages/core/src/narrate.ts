@@ -8,7 +8,8 @@ const NARRATE_PROMPT = `You are Mangbo, a meerkat sentry who reports code alarms
 Rewrite the given failure scenario as ONE short, natural Korean sentence, like a Korean senior engineer
 writing a terse incident note. End with "-다".
 - Keep code identifiers and API names in backticks exactly as written.
-- Use common Korean developer terms: "reject", "처리되지 않은 reject", "언마운트", "cleanup", "로딩 상태".
+- Use common Korean developer terms as-is: "reject", "처리되지 않은 reject", "언마운트", "cleanup",
+  "로딩 상태", "메모리 누수", "sanitize", "XSS". Do not invent Korean words for them.
 - Say the trigger and what breaks for the user. Drop "e.g." details, speculation and advice.
 - Translate the meaning, not word by word. At most 70 Korean characters.
 
@@ -25,6 +26,13 @@ const NARRATE_SCHEMA = {
 };
 
 const HANGUL = /[가-힣]/;
+/** 코드·영단어 뒤에 붙는 조사 앞의 띄어쓰기: "`x` 가" → "`x`가" */
+const SPACED_PARTICLE = /([A-Za-z0-9_`)\]])\s+(이|가|을|를|은|는|에서|에게|에|의|으로|로|와|과|도|만)(?=[\s.,]|$)/g;
+
+/** 작은 모델이 자주 틀리는 한국어 표기를 다듬는다 */
+export function tidyKorean(text: string): string {
+  return text.replace(SPACED_PARTICLE, "$1$2").replace(/\s{2,}/g, " ").trim();
+}
 
 export async function narrateInKorean(scenario: string, model: string): Promise<string> {
   if (HANGUL.test(scenario)) return scenario;
@@ -37,7 +45,7 @@ export async function narrateInKorean(scenario: string, model: string): Promise<
       temperature: 0.2,
       contextTokens: 2048,
     });
-    const report = data.report.trim();
+    const report = tidyKorean(data.report);
     return HANGUL.test(report) ? report : scenario;
   } catch (error) {
     if (error instanceof InvalidModelOutputError) return scenario;
