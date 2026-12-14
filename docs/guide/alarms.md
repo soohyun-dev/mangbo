@@ -10,6 +10,7 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 | 🦅 Sky alarm | [`html-injection`](#html-injection) | critical |
 | 🦅 Sky alarm | [`open-redirect`](#open-redirect) | critical |
 | 🐍 Ground alarm | [`unhandled-promise`](#unhandled-promise) | critical or minor |
+| 🐍 Ground alarm | [`swallowed-navigation`](#swallowed-navigation) | critical |
 | 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
 | 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
 
@@ -54,6 +55,33 @@ return NextResponse.redirect(requestUrl.origin + next);
 - the value goes through a check whose name says so (`isSafeRedirect(next)`, `sanitizeRedirectTo(...)`, `isValidInternalRedirect(...)`), either around the redirect or as an early return before it
 - the value is placed after a fixed path (`` `/workspace/${slug}` ``, `"/app/" + next`), or only its `pathname` is used
 - a path starting with just `/` (`` `/${next}` ``) is still a spot: `next=/evil.example` makes it `//evil.example`
+
+---
+
+## `swallowed-navigation`
+
+🐍 `redirect()` and `notFound()` from `next/navigation` work by throwing a special error. Called inside a `try` whose `catch` swallows that error, the navigation silently never happens: the user stays on the page, or the action "succeeds" without moving on.
+
+**Where it looks**: `redirect()`, `permanentRedirect()`, `notFound()`, `forbidden()`, `unauthorized()` imported from `next/navigation` (aliases included), called inside a `try` block that has a `catch`, in the same function
+
+```ts
+// 🐍 alarm: the catch swallows NEXT_REDIRECT
+try {
+  await db.save(form);
+  redirect("/done");
+} catch (error) {
+  console.error(error);
+  return { error: "failed" };
+}
+```
+
+**Stays quiet when**
+
+- the `catch` rethrows (`throw`), or lets Next's errors through (`unstable_rethrow(error)`, `isRedirectError(error)`, checking `error.digest`)
+- the `catch` calls the same function again (`catch { notFound(); }`)
+- the call is after the `try/catch`, in a `try` with only `finally`, or inside a callback defined in the `try`
+
+This rule never asks the model: the `catch` block decides it.
 
 ---
 
