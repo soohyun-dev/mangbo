@@ -5,6 +5,7 @@ import { detectEffectReturnsSubscription } from "./effectReturnsSubscription.ts"
 import { detectInlineListenerRemoval } from "./inlineListenerRemoval.ts";
 import { detectMissingRejectionPaths, promiseSiteSeverity, type Severity } from "./rejectionPath.ts";
 import { detectEscapedHtml } from "./escapedHtml.ts";
+import { detectHandledByReceiver } from "./handledByReceiver.ts";
 import { detectSerializedDomHtml } from "./serializedDomHtml.ts";
 import type { Message, Signal, SignalKind } from "./signal.ts";
 import { findEffectSites } from "./sites/effectSites.ts";
@@ -69,7 +70,7 @@ export const BUILTIN_RULES: Rule[] = [
     id: "unhandled-promise",
     alarm: "ground",
     sites: (sourceFile) => findPromiseSites(sourceFile),
-    detect: detectWith(detectUnawaitedPromiseInTry, detectContainedPromises, detectMissingRejectionPaths),
+    detect: detectWith(detectUnawaitedPromiseInTry, detectContainedPromises, detectHandledByReceiver, detectMissingRejectionPaths),
     severity: (sourceFile, site, { checker }) => promiseSiteSeverity(sourceFile, site.startLine, checker),
   },
   {
