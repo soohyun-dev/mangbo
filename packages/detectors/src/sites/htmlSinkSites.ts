@@ -62,13 +62,27 @@ function htmlSinkValue(node: ts.Node): ts.Expression | undefined {
   return undefined;
 }
 
+export interface HtmlSinkTarget {
+  node: ts.Node;
+  /** HTML로 해석될 값 */
+  value: ts.Expression;
+}
+
+/** HTML로 해석되는 곳 가운데 구문만으로 믿을 수 없는 값이 들어가는 곳 */
+export function findHtmlSinkTargets(sourceFile: ts.SourceFile): HtmlSinkTarget[] {
+  const targets: HtmlSinkTarget[] = [];
+  visitDescendants(sourceFile, (node) => {
+    const value = htmlSinkValue(node);
+    if (value && !isTrustedHtml(sourceFile, value)) targets.push({ node, value });
+  });
+  return targets;
+}
+
 /** HTML로 해석되는 곳(dangerouslySetInnerHTML, innerHTML, insertAdjacentHTML, document.write)마다 지점 하나 */
 export function findHtmlSinkSites(sourceFile: ts.SourceFile): Site[] {
   const sites: Site[] = [];
 
-  visitDescendants(sourceFile, (node) => {
-    const value = htmlSinkValue(node);
-    if (!value || isTrustedHtml(sourceFile, value)) return;
+  for (const { node, value } of findHtmlSinkTargets(sourceFile)) {
     const line = lineOf(sourceFile, node);
     sites.push({
       ruleId: "html-injection",
@@ -78,7 +92,7 @@ export function findHtmlSinkSites(sourceFile: ts.SourceFile): Site[] {
 Can untrusted data (user input, URL, or an API response) reach this value without being
 sanitized or escaped for this context?`,
     });
-  });
+  }
 
   return sites;
 }

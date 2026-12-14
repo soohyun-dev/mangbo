@@ -2,6 +2,7 @@ import type ts from "typescript";
 import { parseSource } from "./ast.ts";
 import { detectContainedPromises } from "./containedPromise.ts";
 import { detectMissingRejectionPaths, promiseSiteSeverity, type Severity } from "./rejectionPath.ts";
+import { detectSerializedDomHtml } from "./serializedDomHtml.ts";
 import { detectEffectCleanupPairs } from "./effectCleanupPairs.ts";
 import { detectEffectReturnsSubscription } from "./effectReturnsSubscription.ts";
 import { detectInlineListenerRemoval } from "./inlineListenerRemoval.ts";
@@ -25,6 +26,7 @@ const DETECTORS: Detector[] = [
   detectEffectCleanupPairs,
   detectContainedPromises,
   detectMissingRejectionPaths,
+  detectSerializedDomHtml,
 ];
 
 export function detectInSource(sourceFile: ts.SourceFile, checker?: ts.TypeChecker): Signal[] {
