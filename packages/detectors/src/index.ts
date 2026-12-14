@@ -1,5 +1,6 @@
 import type ts from "typescript";
 import { parseSource } from "./ast.ts";
+import { detectContainedPromises } from "./containedPromise.ts";
 import { detectEffectCleanupPairs } from "./effectCleanupPairs.ts";
 import { detectEffectReturnsSubscription } from "./effectReturnsSubscription.ts";
 import { detectInlineListenerRemoval } from "./inlineListenerRemoval.ts";
@@ -8,7 +9,7 @@ import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
 export type { Signal, SignalKind } from "./signal.ts";
 export { parseSource } from "./ast.ts";
-export { typedSnippet, type TypedSource } from "./program.ts";
+export { projectProgram, typedSnippet, type TypedSource } from "./program.ts";
 export { findSites, type Site } from "./sites/index.ts";
 
 /** 타입 정보(checker)가 없으면 타입이 필요한 탐지기는 신호를 내지 않는다. */
@@ -19,6 +20,7 @@ const DETECTORS: Detector[] = [
   detectUnawaitedPromiseInTry,
   detectEffectReturnsSubscription,
   detectEffectCleanupPairs,
+  detectContainedPromises,
 ];
 
 export function detectInSource(sourceFile: ts.SourceFile, checker?: ts.TypeChecker): Signal[] {
