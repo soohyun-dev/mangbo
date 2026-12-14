@@ -109,3 +109,18 @@ describe("effect 등록·해제 짝", () => {
     assert.equal(findSites(parseSource(code)).length, 0);
   });
 });
+
+describe("핸들러 안의 콜백 prop 호출", () => {
+  it("on* prop에 값을 넘기는 호출은 구독이 아니라 짝 분석을 막지 않는다", () => {
+    const code = `useEffect(() => {
+      if (onCloseRequest) {
+        const handler = (event) => {
+          if (!ref.current?.contains(event.target)) batch(() => onCloseRequest(event));
+        };
+        document.addEventListener("pointerdown", handler, false);
+        return () => document.removeEventListener("pointerdown", handler, false);
+      }
+    }, [onCloseRequest]);`;
+    assert.deepEqual(kinds(code), ["safe"]);
+  });
+});

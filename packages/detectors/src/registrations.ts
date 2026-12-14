@@ -34,12 +34,15 @@ function isStableReference(node: ts.Expression): boolean {
   return ts.isIdentifier(node) || (ts.isPropertyAccessExpression(node) && isStableReference(node.expression)) || node.kind === ts.SyntaxKind.ThisKeyword;
 }
 
-/** 구독은 콜백을 받는다. `onChange(true)`처럼 값만 넘기는 호출은 콜백 prop 호출이지 구독이 아니다. */
-function receivesCallback(call: ts.CallExpression): boolean {
-  return call.arguments.some(
-    (argument) =>
-      isFunctionLiteral(argument) || ts.isIdentifier(argument) || ts.isPropertyAccessExpression(argument),
-  );
+/**
+ * 구독은 콜백을 받는다. `onClose(event)`처럼 값을 넘기는 호출은 콜백 prop 호출이지 구독이 아니다.
+ * on* 이름은 prop 호출이 흔하므로 함수 식을 직접 받을 때만 구독으로 본다.
+ */
+function receivesCallback(call: ts.CallExpression, name: string): boolean {
+  const isCallbackLike = (argument: ts.Expression): boolean =>
+    isFunctionLiteral(argument) ||
+    (!name.startsWith("on") && (ts.isIdentifier(argument) || ts.isPropertyAccessExpression(argument)));
+  return call.arguments.some(isCallbackLike);
 }
 
 export function asRegistration(call: ts.CallExpression): Registration | undefined {
@@ -56,7 +59,7 @@ export function asRegistration(call: ts.CallExpression): Registration | undefine
   }
   if (name === "observe" && target !== undefined) return { kind: "observer", call, target };
   if (name === "setInterval") return { kind: "interval", call, handle: resultHandle(call) };
-  if (name && SUBSCRIBE_NAMES.test(name) && receivesCallback(call)) {
+  if (name && SUBSCRIBE_NAMES.test(name) && receivesCallback(call, name)) {
     return { kind: "subscription", call, handle: resultHandle(call) };
   }
   return undefined;
