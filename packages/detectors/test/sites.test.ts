@@ -62,3 +62,10 @@ describe("버그 케이스는 모두 지점이 잡힌다 (M0 + holdout)", () => 
     });
   }
 });
+
+describe("지점 중복", () => {
+  it("void와 then 체인으로 두 번 잡히는 같은 줄은 한 번만 묻는다", () => {
+    const sites = findSites(parseSource(`function f() { void load().then((x) => use(x)); }`));
+    assert.equal(sites.filter((site) => site.ruleId === "unhandled-promise").length, 1);
+  });
+});
