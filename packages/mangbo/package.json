@@ -1,6 +1,6 @@
 {
   "name": "mangbo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A local-only, low-false-positive code reviewer for TypeScript & React, powered by Ollama.",
   "keywords": ["code-review", "ollama", "local-llm", "typescript", "react", "nextjs", "pre-push", "static-analysis"],
   "homepage": "https://github.com/soohyun-dev/mangbo#readme",

@@ -103,7 +103,7 @@ Bugs that keep coming back in your team can become [rule plugins](docs/guide/wri
 
 ## Status
 
-**v0.1** is [on npm](https://www.npmjs.com/package/mangbo). Local patrols, the pre-push hook, PR comments, rule plugins and the Burrow Map all work. What comes next is in the [roadmap](docs/PLAN.md) (Korean).
+**v0.2** is [on npm](https://www.npmjs.com/package/mangbo). Local patrols, the pre-push hook, PR comments, rule plugins and the Burrow Map all work. What comes next is in the [roadmap](docs/PLAN.md) (Korean).
 
 ## Contributing
 
