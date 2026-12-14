@@ -1,10 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { join, relative } from "node:path";
+import ts from "typescript";
 import { assessSource } from "../../core/src/assess.ts";
 import { narrateInKorean } from "../../core/src/narrate.ts";
+import { findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import { parseSource, projectProgram, type Site } from "../../detectors/src/index.ts";
-import { changedLinesSince, type LineRange } from "./diff.ts";
-import type { FileAlarm, ReviewSummary } from "./report.ts";
+import { changedFilesSince, changedLinesSince, fileAtBase, type LineRange } from "./diff.ts";
+import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
 
 export interface ReviewOptions {
   cwd: string;
@@ -14,6 +16,30 @@ export interface ReviewOptions {
 
 const REVIEWABLE = /\.(ts|tsx|js|jsx)$/;
 const SKIPPED = /(\.d\.ts|\.test\.[jt]sx?|\.spec\.[jt]sx?|\.stories\.[jt]sx?)$/;
+
+const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$/;
+
+/**
+ * 굴 지도: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러.
+ * tsconfig가 있는 TypeScript 프로젝트에서만 본다.
+ */
+function burrowBreaks(cwd: string, base: string): BurrowBreak[] {
+  const root = realpathSync(cwd);
+  if (!ts.findConfigFile(root, ts.sys.fileExists)) return [];
+  const changed = changedFilesSince(base, root).filter((file) => TYPED_SOURCE.test(file));
+  if (changed.length === 0) return [];
+
+  return findTypeBreaks({
+    projectDir: root,
+    changedFiles: changed.map((file) => join(root, file)),
+    baseContent: (file) => fileAtBase(base, relative(root, file), root),
+  }).map((typeBreak) => ({
+    file: relative(root, typeBreak.file),
+    line: typeBreak.line,
+    message: typeBreak.message,
+    cause: relative(root, typeBreak.cause),
+  }));
+}
 
 function overlapsChange(site: Site, ranges: LineRange[]): boolean {
   return ranges.some((range) => site.startLine <= range.end && range.start <= site.endLine);
@@ -61,5 +87,6 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
     0,
   );
-  return { fileCount: files.length, changedLineCount, siteCount, alarms, elapsedMs };
+  const breaks = burrowBreaks(options.cwd, options.base);
+  return { fileCount: files.length, changedLineCount, siteCount, alarms, burrowBreaks: breaks, elapsedMs };
 }
