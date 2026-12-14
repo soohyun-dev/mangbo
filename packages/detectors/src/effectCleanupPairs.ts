@@ -174,6 +174,14 @@ function isReleasedOnEveryPath(registration: Registration, returns: ts.ReturnSta
   return released;
 }
 
+/** 정리되지 않는 전역 등록을 망보 말투로: 무엇이 언마운트 뒤에 남는지 */
+function describeLeak(registration: Registration): string {
+  if (registration.kind === "listener") {
+    return `cleanup이 없어 \`${registration.target}\`의 ${registration.eventType} 리스너가 언마운트 뒤에도 남는다.`;
+  }
+  return "cleanup이 없어 `setInterval`이 언마운트 뒤에도 계속 실행된다.";
+}
+
 /**
  * useEffect의 등록과 해제가 짝을 이루는지 구조로 확인한다.
  * - 모든 등록이 모든 경로에서 해제되고(once 리스너, 해제 함수를 그대로 반환하는 구독 포함),
@@ -222,19 +230,19 @@ export function detectEffectCleanupPairs(sourceFile: ts.SourceFile, checker?: ts
         ruleId: "effect-cleanup",
         kind: "safe",
         line,
-        message: "모든 등록이 cleanup에서 같은 대상·핸들러로 해제됩니다.",
+        message: "모든 등록이 cleanup에서 같은 대상·핸들러로 해제된다.",
       });
       return;
     }
 
-    const leaksGlobally = registrations.some(isGlobalRegistration);
-    if (leaksGlobally && !returns.some(returnsSomething)) {
+    const leaking = registrations.find(isGlobalRegistration);
+    if (leaking && !returns.some(returnsSomething)) {
       signals.push({
         detectorId: "effect-cleanup-pairs",
         ruleId: "effect-cleanup",
         kind: "alarm",
         line,
-        message: "window·document 리스너나 setInterval을 등록하고 cleanup을 반환하지 않아, 언마운트 뒤에도 남습니다.",
+        message: describeLeak(leaking),
       });
     }
   };

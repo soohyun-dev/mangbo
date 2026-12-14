@@ -151,7 +151,7 @@ export function detectContainedPromises(sourceFile: ts.SourceFile, checker?: ts.
       ruleId: "unhandled-promise",
       kind: "safe" as const,
       line: lineOf(sourceFile, target.node),
-      message: "호출되는 함수를 따라가 보니 실패를 내부에서 처리해 reject하지 않습니다.",
+      message: "호출되는 함수를 따라가 보니 실패를 내부에서 처리해 reject하지 않는다.",
     }));
 }
 
