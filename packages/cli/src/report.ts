@@ -28,18 +28,30 @@ function formatAlarm({ file, assessment }: FileAlarm): string {
   ].join("\n");
 }
 
+export function criticalAlarms(summary: ReviewSummary): FileAlarm[] {
+  return summary.alarms.filter((alarm) => alarm.assessment.severity === "critical");
+}
+
+function minorAlarms(summary: ReviewSummary): FileAlarm[] {
+  return summary.alarms.filter((alarm) => alarm.assessment.severity === "minor");
+}
+
+/** 경미한 경보: 실패해도 사용자 피드백만 빠지는 곳. 알아는 두되 push를 막지 않는다. */
+function formatMinor({ file, assessment }: FileAlarm): string {
+  return `   · ${file}:${assessment.site.startLine}  ${assessment.failureScenario}`;
+}
+
 export function formatReport(summary: ReviewSummary): string {
   const seconds = (summary.elapsedMs / 1000).toFixed(0);
   const patrol = `🌅 교대 완료. 파일 ${summary.fileCount}개, 의심 지점 ${summary.siteCount}개 순찰. (${seconds}초)`;
+  const critical = criticalAlarms(summary);
+  const minor = minorAlarms(summary);
 
-  if (summary.alarms.length === 0) {
-    return `${patrol}\n🌙 망보 근무 이상 무.`;
+  const lines = [patrol];
+  if (critical.length > 0) lines.push("", ...critical.map(formatAlarm));
+  if (minor.length > 0) {
+    lines.push("", `📝 경미 ${minor.length}건 — 실패해도 피드백만 빠지는 곳 (push는 막지 않음)`, ...minor.map(formatMinor));
   }
-  return [
-    patrol,
-    "",
-    ...summary.alarms.map(formatAlarm),
-    "",
-    `🚨 경보 ${summary.alarms.length}건.`,
-  ].join("\n");
+  lines.push("", critical.length > 0 ? `🚨 경보 ${critical.length}건.` : "🌙 망보 근무 이상 무.");
+  return lines.join("\n");
 }

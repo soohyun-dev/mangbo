@@ -1,10 +1,19 @@
 import type ts from "typescript";
-import { detectInSource, findSites, type Signal, type Site } from "../../detectors/src/index.ts";
+import {
+  detectInSource,
+  findSites,
+  type Severity,
+  type Signal,
+  type Site,
+  siteSeverity,
+} from "../../detectors/src/index.ts";
 import type { AlarmKind } from "./finding.ts";
 import { judge, type JudgeOptions, type JudgeResult } from "./judge.ts";
 
 export interface SiteAssessment extends JudgeResult {
   site: Site;
+  /** 경미한 경보는 따로 보여 주고 push를 막지 않는다 */
+  severity: Severity;
   decidedBy: "detector" | "model";
   signal?: Signal;
 }
@@ -32,7 +41,7 @@ function decisiveSignal(signals: Signal[], site: Site): Signal | undefined {
   return inSite.find((signal) => signal.kind === "alarm") ?? inSite.find((signal) => signal.kind === "safe");
 }
 
-function fromSignal(site: Site, signal: Signal): SiteAssessment {
+function fromSignal(site: Site, signal: Signal, severity: Severity): SiteAssessment {
   const confirmed = signal.kind === "alarm";
   return {
     site,
@@ -42,6 +51,7 @@ function fromSignal(site: Site, signal: Signal): SiteAssessment {
     elapsedMs: 0,
     decidedBy: "detector",
     signal,
+    severity,
   };
 }
 
@@ -64,9 +74,10 @@ export async function assessSource(
     .filter((site) => !options.ruleIds || options.ruleIds.includes(site.ruleId))
     .filter((site) => !options.siteFilter || options.siteFilter(site));
   for (const site of sites) {
+    const severity = siteSeverity(sourceFile, site, checker);
     const signal = decisiveSignal(signals, site);
     if (signal) {
-      assessments.push(fromSignal(site, signal));
+      assessments.push(fromSignal(site, signal, severity));
       continue;
     }
     const candidate = {
@@ -76,7 +87,7 @@ export async function assessSource(
       question: site.question,
     };
     const result = await judge(candidate, code, options);
-    assessments.push({ site, ...result, decidedBy: "model" });
+    assessments.push({ site, ...result, decidedBy: "model", severity });
   }
 
   return assessments;

@@ -21,112 +21,151 @@ import { findPromiseSiteTargets } from "./sites/promiseSites.ts";
  * - 위 경로를 가진 함수의 호출 (정의를 다른 파일까지 따라감, 깊이 제한)
  * 정의를 모르는 호출(any, 본문 없는 props 타입)은 경로로 치지 않는다.
  */
+/** reject가 나올 수 있는 곳 하나 */
+export interface RejectionOrigin {
+  /** 외부 API 호출 식(`navigator.clipboard.writeText`), `throw`, `import()` 등 */
+  source: string;
+  /** 표준 라이브러리·패키지 선언에서 온 외부 API인가 */
+  external: boolean;
+}
+
 class RejectionPathFinder {
   private readonly resolver: CalleeResolver;
   private readonly visiting = new Set<ts.Node>();
+  private readonly origins: RejectionOrigin[] = [];
 
   constructor(checker: ts.TypeChecker) {
     this.resolver = new CalleeResolver(checker);
   }
 
-  /** 이 식을 평가한 promise가 reject할 수 있는 경로가 보이는가 */
-  expression(node: ts.Expression, depth: number): boolean {
-    if (depth > MAX_DEPTH) return false;
-    const expression = unwrap(node);
-    if (ts.isConditionalExpression(expression)) {
-      return this.expression(expression.whenTrue, depth) || this.expression(expression.whenFalse, depth);
-    }
-    if (ts.isBinaryExpression(expression)) {
-      return this.expression(expression.left, depth) || this.expression(expression.right, depth);
-    }
-    if (ts.isIdentifier(expression)) return this.identifier(expression, depth);
-    if (ts.isNewExpression(expression)) return this.newPromise(expression, depth);
-    if (ts.isCallExpression(expression)) return this.call(expression, depth);
-    return false;
+  /** 이 식에서 reject가 나올 수 있는 곳을 모두 모은다 (첫 경로에서 멈추지 않는다: 심각도는 모든 경로로 정한다) */
+  originsOf(node: ts.Expression): RejectionOrigin[] {
+    this.origins.length = 0;
+    this.expression(node, 0);
+    return [...this.origins];
   }
 
-  /** 이 함수를 호출하면 reject(async) 또는 reject하는 promise 반환 경로가 보이는가 */
-  function(fn: FunctionLike, depth: number): boolean {
-    if (depth > MAX_DEPTH || !fn.body || this.visiting.has(fn)) return false;
+  private found(source: string, external = false): void {
+    this.origins.push({ source, external });
+  }
+
+  private expression(node: ts.Expression, depth: number): void {
+    if (depth > MAX_DEPTH) return;
+    const expression = unwrap(node);
+    if (ts.isConditionalExpression(expression)) {
+      this.expression(expression.whenTrue, depth);
+      this.expression(expression.whenFalse, depth);
+    } else if (ts.isBinaryExpression(expression)) {
+      this.expression(expression.left, depth);
+      this.expression(expression.right, depth);
+    } else if (ts.isIdentifier(expression)) this.identifier(expression, depth);
+    else if (ts.isNewExpression(expression)) this.newPromise(expression, depth);
+    else if (ts.isCallExpression(expression)) this.call(expression, depth);
+  }
+
+  /** 이 함수를 호출하면 reject(async)하거나 reject하는 promise를 돌려주는 곳 */
+  private function(fn: FunctionLike, depth: number): void {
+    if (depth > MAX_DEPTH || !fn.body || this.visiting.has(fn)) return;
     this.visiting.add(fn);
     try {
-      if (!ts.isBlock(fn.body)) return this.expression(fn.body, depth);
-      return this.block(fn.body, isAsync(fn), depth);
+      if (!ts.isBlock(fn.body)) this.expression(fn.body, depth);
+      else this.block(fn.body, isAsync(fn), depth);
     } finally {
       this.visiting.delete(fn);
     }
   }
 
-  private block(body: ts.Block, async: boolean, depth: number): boolean {
-    let found = false;
+  private block(body: ts.Block, async: boolean, depth: number): void {
     visitWithinFunction(body, (node) => {
-      if (found || isProtectedByTry(node, body)) return;
+      if (isProtectedByTry(node, body)) return;
       // async 함수의 throw는 reject가 된다. 동기 함수의 throw는 이 룰(비동기 실패)의 대상이 아니다.
-      if (async && ts.isThrowStatement(node)) found = true;
-      else if (ts.isAwaitExpression(node)) found = this.expression(node.expression, depth);
-      else if (ts.isReturnStatement(node) && node.expression) found = this.expression(node.expression, depth);
+      if (async && ts.isThrowStatement(node)) this.found("throw");
+      else if (ts.isAwaitExpression(node)) this.expression(node.expression, depth);
+      else if (ts.isReturnStatement(node) && node.expression) this.expression(node.expression, depth);
     });
-    return found;
   }
 
-  private identifier(identifier: ts.Identifier, depth: number): boolean {
+  private identifier(identifier: ts.Identifier, depth: number): void {
     const declaration = this.resolver.declarationOf(identifier);
     if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer && isConst(declaration)) {
-      return this.expression(declaration.initializer, depth + 1);
+      this.expression(declaration.initializer, depth + 1);
     }
-    return false;
   }
 
   /** `new Promise((resolve, reject) => ... reject(...))`, 또는 async 실행기 안의 경로 */
-  private newPromise(expression: ts.NewExpression, depth: number): boolean {
+  private newPromise(expression: ts.NewExpression, depth: number): void {
     const executor = expression.arguments?.[0];
-    if (expression.expression.getText() !== "Promise" || !executor || !isFunctionLiteral(executor)) return false;
+    if (expression.expression.getText() !== "Promise" || !executor || !isFunctionLiteral(executor)) return;
     const rejectParameter = executor.parameters[1]?.name.getText();
-    if (rejectParameter && callsName(executor, rejectParameter)) return true;
-    return isAsync(executor) && this.function(executor, depth + 1);
+    if (rejectParameter && callsName(executor, rejectParameter)) this.found("reject()");
+    if (isAsync(executor)) this.function(executor, depth + 1);
   }
 
-  private call(call: ts.CallExpression, depth: number): boolean {
+  private call(call: ts.CallExpression, depth: number): void {
     const name = calleeName(call);
     const receiver = ts.isPropertyAccessExpression(call.expression) ? call.expression.expression : undefined;
     const [first, second] = call.arguments;
 
     if (receiver && name === "catch") return this.callback(first, depth);
     if (receiver && name === "then") {
-      const fulfilled = this.callback(first, depth);
-      return second ? fulfilled || this.callback(second, depth) : fulfilled || this.expression(receiver, depth);
+      this.callback(first, depth);
+      if (second) this.callback(second, depth);
+      else this.expression(receiver, depth);
+      return;
     }
-    if (receiver && name === "finally") return this.expression(receiver, depth) || this.callback(first, depth);
+    if (receiver && name === "finally") {
+      this.expression(receiver, depth);
+      return this.callback(first, depth);
+    }
     if (receiver?.getText() === "Promise") return this.promiseStatic(name, first, depth);
 
     // 동적 import는 청크·데이터 로딩이 실패하면 reject한다
-    if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return true;
-    if (this.resolver.isExternalAsyncApi(call.expression)) return true;
+    if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return this.found("import()");
+    if (this.resolver.isExternalAsyncApi(call.expression)) {
+      return this.found(normalizeCallee(call.expression), this.resolver.isLibraryDeclared(call.expression));
+    }
     const fn = this.resolver.functionOf(call.expression);
-    return fn !== undefined && this.function(fn, depth + 1);
+    if (fn) this.function(fn, depth + 1);
   }
 
-  private promiseStatic(name: string | undefined, argument: ts.Expression | undefined, depth: number): boolean {
-    if (name === "reject") return true;
-    if (name === "allSettled" || !argument) return false;
+  private promiseStatic(name: string | undefined, argument: ts.Expression | undefined, depth: number): void {
+    if (name === "reject") return this.found("Promise.reject");
+    if (name === "allSettled" || !argument) return;
     if (ts.isArrayLiteralExpression(argument)) {
-      return argument.elements.some((element) => this.expression(element as ts.Expression, depth));
+      for (const element of argument.elements) this.expression(element as ts.Expression, depth);
+    } else if (ts.isCallExpression(argument) && calleeName(argument) === "map") {
+      // `items.map(item => load(item))`
+      this.callback(argument.arguments[0], depth);
     }
-    // `items.map(item => load(item))`
-    if (ts.isCallExpression(argument) && calleeName(argument) === "map") {
-      return this.callback(argument.arguments[0], depth);
-    }
-    return false;
   }
 
-  /** then·catch·finally 콜백 안에서 reject 경로가 보이는가 (콜백 안의 throw는 체인을 reject한다) */
-  private callback(callback: ts.Expression | undefined, depth: number): boolean {
-    if (!callback) return false;
+  /** then·catch·finally 콜백 안에서 reject가 나오는 곳 (콜백 안의 throw는 체인을 reject한다) */
+  private callback(callback: ts.Expression | undefined, depth: number): void {
+    if (!callback) return;
     const fn = isFunctionLiteral(callback) ? callback : this.resolver.functionOf(callback);
-    if (!fn?.body) return false;
-    if (!ts.isBlock(fn.body)) return this.expression(fn.body, depth + 1);
-    return this.block(fn.body, true, depth + 1);
+    if (!fn?.body) return;
+    if (!ts.isBlock(fn.body)) this.expression(fn.body, depth + 1);
+    else this.block(fn.body, true, depth + 1);
   }
+}
+
+function normalizeCallee(callee: ts.Expression): string {
+  return callee.getText().replace(/\?\./g, ".").replace(/!/g, "").replace(/\s+/g, "");
+}
+
+/**
+ * 실패해도 사용자 피드백만 빠지는 브라우저 API: 복사·공유·진동·전체화면·미디어 재생·화면 꺼짐 방지.
+ * 데이터 손실이나 멈춘 화면으로 이어지지 않는다.
+ */
+const MINOR_BROWSER_APIS = /(^|\.)(clipboard\.(writeText|write|readText|read)|share|vibrate|requestFullscreen|exitFullscreen|play|wakeLock\.request)$/;
+
+export type Severity = "critical" | "minor";
+
+/** 경로가 모두 경미한 브라우저 API에서만 나오면 경미, 아니면 크리티컬 */
+export function severityOf(origins: RejectionOrigin[]): Severity {
+  const allMinor =
+    origins.length > 0 && origins.every((origin) => origin.external && MINOR_BROWSER_APIS.test(origin.source));
+  return allMinor ? "minor" : "critical";
 }
 
 function callsName(fn: FunctionLike, name: string): boolean {
@@ -147,7 +186,7 @@ export function detectMissingRejectionPaths(sourceFile: ts.SourceFile, checker?:
   if (!checker) return [];
   const finder = new RejectionPathFinder(checker);
   return findPromiseSiteTargets(sourceFile)
-    .filter((target) => !finder.expression(target.promise, 0))
+    .filter((target) => finder.originsOf(target.promise).length === 0)
     .map((target) => ({
       detectorId: "no-rejection-path",
       ruleId: "unhandled-promise",
@@ -159,5 +198,15 @@ export function detectMissingRejectionPaths(sourceFile: ts.SourceFile, checker?:
 
 /** 식 하나에서 reject 경로가 보이는가 (테스트·디버깅용) */
 export function hasRejectionPath(expression: ts.Expression, checker: ts.TypeChecker): boolean {
-  return new RejectionPathFinder(checker).expression(expression, 0);
+  return new RejectionPathFinder(checker).originsOf(expression).length > 0;
+}
+
+/**
+ * then 체인 지점의 심각도. 같은 줄의 promise 지점을 찾아 reject 경로의 출처로 정한다.
+ * 타입 정보가 없거나 경로를 못 찾으면 크리티컬(기본값)로 둔다.
+ */
+export function promiseSiteSeverity(sourceFile: ts.SourceFile, line: number, checker?: ts.TypeChecker): Severity {
+  if (!checker) return "critical";
+  const target = findPromiseSiteTargets(sourceFile).find((candidate) => lineOf(sourceFile, candidate.node) === line);
+  return target ? severityOf(new RejectionPathFinder(checker).originsOf(target.promise)) : "critical";
 }

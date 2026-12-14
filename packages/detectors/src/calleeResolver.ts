@@ -94,6 +94,11 @@ export class CalleeResolver {
    * - 프로젝트 안의 타입 계약 (`install: () => Promise<boolean>`): 구현이 실패할 수 있다고 타입이 말한다
    * 타입이 any면 모르는 것으로 둔다.
    */
+  /** 표준 라이브러리나 패키지(.d.ts)에 선언된 API인가 */
+  isLibraryDeclared(callee: ts.Expression): boolean {
+    return this.declarationOf(unwrap(callee))?.getSourceFile().isDeclarationFile ?? false;
+  }
+
   isExternalAsyncApi(callee: ts.Expression): boolean {
     const declaration = this.declarationOf(unwrap(callee));
     if (!declaration) return false;
