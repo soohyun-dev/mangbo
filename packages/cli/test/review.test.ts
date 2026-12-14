@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
+import { review } from "../src/review.ts";
+
+const dirs: string[] = [];
+after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+function write(dir: string, files: Record<string, string>): void {
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  }
+}
+
+function git(dir: string, ...args: string[]): void {
+  execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: dir, stdio: "ignore" });
+}
+
+/** 기준 커밋(main)을 만들고, 그 위에 바뀐 파일을 커밋하지 않은 채로 둔다 */
+function repo(baseFiles: Record<string, string>, changes: Record<string, string>): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-review-")));
+  dirs.push(dir);
+  git(dir, "init", "-q", "-b", "main");
+  write(dir, baseFiles);
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "base");
+  write(dir, changes);
+  return dir;
+}
+
+const DRAW_BEFORE = "export interface Draw { round: number }\nexport const latest: Draw = { round: 1 };\n";
+const DRAW_AFTER = "export interface Draw { drawNo: number }\nexport const latest: Draw = { drawNo: 1 };\n";
+const PAGE = 'import { latest } from "@/draws";\nexport const title = `${latest.round}`;\n';
+const APP_OPTIONS = { strict: true, noEmit: true, module: "esnext", moduleResolution: "bundler", baseUrl: ".", paths: { "@/*": ["./src/*"] } };
+
+async function breaksIn(dir: string): Promise<string[]> {
+  const summary = await review({ cwd: dir, base: "main", model: "unused", language: "en" });
+  return summary.burrowBreaks.map((item) => `${item.file} ← ${item.cause}`);
+}
+
+describe("review: 프로젝트마다 자기 tsconfig로", () => {
+  it("모노레포: 패키지의 경로 별칭으로 import를 따라간다 (루트 tsconfig가 따로 있어도)", async () => {
+    const dir = repo(
+      {
+        "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+        "packages/app/tsconfig.json": JSON.stringify({ compilerOptions: APP_OPTIONS, include: ["src"] }),
+        "packages/app/src/draws.ts": DRAW_BEFORE,
+        "packages/app/src/page.ts": PAGE,
+      },
+      { "packages/app/src/draws.ts": DRAW_AFTER },
+    );
+    assert.deepEqual(await breaksIn(dir), ["packages/app/src/page.ts ← packages/app/src/draws.ts"]);
+  });
+
+  it("references로 나눈 설정(Vite): 파일을 담은 tsconfig.app.json을 쓴다", async () => {
+    const dir = repo(
+      {
+        "tsconfig.json": JSON.stringify({ files: [], references: [{ path: "./tsconfig.app.json" }] }),
+        "tsconfig.app.json": JSON.stringify({ compilerOptions: { ...APP_OPTIONS, composite: true }, include: ["src"] }),
+        "src/draws.ts": DRAW_BEFORE,
+        "src/page.ts": PAGE,
+      },
+      { "src/draws.ts": DRAW_AFTER },
+    );
+    assert.deepEqual(await breaksIn(dir), ["src/page.ts ← src/draws.ts"]);
+  });
+});

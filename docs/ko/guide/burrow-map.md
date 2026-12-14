@@ -9,13 +9,13 @@
 
 ```
 🐍 땅 경보 — src/lib/lotto/types.ts  (굴 지도)
-   이번 변경으로 파일 26개, 37곳이 깨진다: Property 'bonus' does not exist on type 'Draw'.
+   이번 변경으로 파일 16개, 25곳이 깨진다: Property 'bonus' does not exist on type 'Draw'.
    · src/lib/lotto/validate.ts:41
    · src/lib/lotto/validate.ts:52
    · src/lib/lotto/data.ts:5
    · src/lib/lotto/stats.ts:24
    · src/lib/lotto/stats.ts:197
-   · 외 32곳
+   · 외 20곳
 ```
 
 - 원인이 된 파일마다 경보 하나로 묶습니다. 이름 하나를 바꿔 수십 곳이 깨져도 경보는 하나입니다.
@@ -29,6 +29,8 @@
 
 - 원래부터 깨져 있던 곳은 이번 변경 탓이 아니므로 보고하지 않습니다.
 - 바뀐 파일 자체의 타입 에러는 편집기가 이미 보여 주므로 보고하지 않습니다.
+- 테스트·스토리 파일(`*.test.*`, `*.spec.*`, `*.stories.*`, `__tests__/`, `tests/`, `test-utils`)은 보고하지 않습니다. 테스트가 깨져도 배포된 앱은 깨지지 않고, 테스트 실행이 잡습니다.
+- 모노레포에서는 바뀐 파일마다 가장 가까운 `tsconfig.json`으로 검사해서 패키지의 경로 별칭을 따라갑니다.
 
 ---
 
@@ -151,7 +153,7 @@ const theme = useContext(ThemeContext);   // 🐍 이제 null
 
 | 검사 | 실험 (임시 복제본에서 일부러 끊음) | 실제 머지된 PR 24개 |
 |---|---|---|
-| 타입 끊김 | 필드 이름 1줄 변경 → 26개 파일 37곳, 4.7초 | 오탐 0 |
+| 타입 끊김 | 필드 이름 1줄 변경 → 16개 파일 25곳 (테스트 파일 제외), 4.7초 | 오탐 0 |
 | 링크 끊김 | `/stats` 페이지 삭제 → 링크 6곳, 2.4초 | 오탐 0 |
 | 끊긴 짝 | `dispatchEvent` 1줄 삭제 → 남은 리스너 1곳, 3.8초 | 오탐 0 |
 | 적어 둔 흐름 | `useDraws`가 `loadDrawsClient`를 더 이상 부르지 않게 변경 → 경보 1개 | — |

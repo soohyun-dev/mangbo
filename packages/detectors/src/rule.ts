@@ -4,6 +4,7 @@ import { detectEffectCleanupPairs } from "./effectCleanupPairs.ts";
 import { detectEffectReturnsSubscription } from "./effectReturnsSubscription.ts";
 import { detectInlineListenerRemoval } from "./inlineListenerRemoval.ts";
 import { detectMissingRejectionPaths, promiseSiteSeverity, type Severity } from "./rejectionPath.ts";
+import { detectEscapedHtml } from "./escapedHtml.ts";
 import { detectSerializedDomHtml } from "./serializedDomHtml.ts";
 import type { Message, Signal, SignalKind } from "./signal.ts";
 import { findEffectSites } from "./sites/effectSites.ts";
@@ -75,7 +76,7 @@ export const BUILTIN_RULES: Rule[] = [
     id: "html-injection",
     alarm: "sky",
     sites: (sourceFile) => findHtmlSinkSites(sourceFile),
-    detect: detectWith(detectSerializedDomHtml),
+    detect: detectWith(detectSerializedDomHtml, detectEscapedHtml),
   },
 ];
 

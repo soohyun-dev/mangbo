@@ -1,6 +1,6 @@
 import ts from "typescript";
 import type { Localized } from "../signal.ts";
-import { isProjectSource, type Snapshots } from "./typeBreaks.ts";
+import { isNotApp, isProjectSource, type Snapshots } from "./typeBreaks.ts";
 
 /**
  * 굴 지도: 끊긴 짝.
@@ -30,11 +30,9 @@ function locationOf(node: ts.Node): Location {
   return { file: sourceFile.fileName, line: sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1 };
 }
 
-/** 테스트·스토리는 앱이 아니다: 거기서 Provider를 감싸거나 이벤트를 직접 보내도 앱의 짝이 아니다 */
-const NOT_APP = /(\.(test|spec|stories)\.[cm]?[jt]sx?$)|(\/(__tests__|__mocks__|e2e)\/)/;
 
 function visitProject(program: ts.Program, visit: (node: ts.Node) => void): void {
-  const appFiles = program.getSourceFiles().filter((file) => isProjectSource(file) && !NOT_APP.test(file.fileName));
+  const appFiles = program.getSourceFiles().filter((file) => isProjectSource(file) && !isNotApp(file.fileName));
   for (const sourceFile of appFiles) {
     const walk = (node: ts.Node) => {
       visit(node);

@@ -30,13 +30,13 @@ $ git push
 🌅 교대 완료. 파일 1개, 변경 1줄 순찰. (5초)
 
 🐍 땅 경보 — src/lib/lotto/types.ts  (굴 지도)
-   이번 변경으로 파일 26개, 37곳이 깨진다: Property 'bonus' does not exist on type 'Draw'.
+   이번 변경으로 파일 16개, 25곳이 깨진다: Property 'bonus' does not exist on type 'Draw'.
    · src/lib/lotto/validate.ts:41
    · src/lib/lotto/validate.ts:52
    · src/lib/lotto/data.ts:5
    · src/lib/lotto/stats.ts:24
    · src/lib/lotto/stats.ts:197
-   · 외 32곳
+   · 외 20곳
 
 🚨 경보 1건. 그 외 이상 없음.
 error: failed to push some refs

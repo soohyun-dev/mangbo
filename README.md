@@ -30,13 +30,13 @@ $ git push
 🌅 Shift started. Patrolled 1 file, 1 changed line. (5s)
 
 🐍 Ground alarm — src/lib/lotto/types.ts  (Burrow Map)
-   This change breaks 37 places in 26 files: Property 'bonus' does not exist on type 'Draw'.
+   This change breaks 25 places in 16 files: Property 'bonus' does not exist on type 'Draw'.
    · src/lib/lotto/validate.ts:41
    · src/lib/lotto/validate.ts:52
    · src/lib/lotto/data.ts:5
    · src/lib/lotto/stats.ts:24
    · src/lib/lotto/stats.ts:197
-   · 32 more
+   · 20 more
 
 🚨 1 alarm. All else quiet.
 error: failed to push some refs

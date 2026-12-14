@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { projectConfig } from "../program.ts";
+import { projectProgram } from "../program.ts";
 
 /**
  * 굴 지도 1단계: 이번 변경이 diff 밖의 파일을 깨뜨렸는가.
@@ -25,6 +25,19 @@ export interface TypeBreakInput {
   changedFiles: string[];
   /** 기준 시점의 파일 내용. 그때 없던 파일이면 undefined */
   baseContent: (file: string) => string | undefined;
+}
+
+/**
+ * 테스트·스토리는 앱이 아니다.
+ * - 끊긴 짝: 거기서 Provider를 감싸거나 이벤트를 직접 보내도 앱의 짝이 아니다
+ * - 타입 끊김: 테스트가 깨져도 배포된 앱은 깨지지 않고, 테스트 실행이 잡는다.
+ *   테스트 환경 설정(전역 describe·expect 타입)이 바뀌면 수천 곳이 한꺼번에 "깨져" 보이기도 한다
+ */
+const NOT_APP =
+  /(\.(test|spec|stories)\.[cm]?[jt]sx?$)|(\/(__tests__|__mocks__|e2e|tests?)\/)|(\/(test-?utils|test-?helpers|setupTests|vitest\.setup|jest\.setup)\.[cm]?[jt]sx?$)/i;
+
+export function isNotApp(fileName: string): boolean {
+  return NOT_APP.test(fileName);
 }
 
 export function isProjectSource(sourceFile: ts.SourceFile): boolean {
@@ -76,15 +89,20 @@ function dependentsOf(changed: Set<string>, programs: ts.Program[]): Map<string,
   return paths;
 }
 
-/** 기준 시점의 프로젝트: 바뀐 파일만 기준 내용으로 바꿔 끼운다 */
-function baseProgram(rootNames: string[], options: ts.CompilerOptions, input: TypeBreakInput): ts.Program {
+/**
+ * 기준 시점의 프로젝트: 바뀐 파일만 기준 내용으로 바꿔 끼운다.
+ * 바뀌지 않은 파일은 지금 프로젝트의 구문 트리를 그대로 같이 쓴다 (큰 저장소에서 메모리를 절반 가까이 아낀다).
+ */
+function baseProgram(head: ts.Program, input: TypeBreakInput): ts.Program {
+  const rootNames = head.getRootFileNames();
+  const options = head.getCompilerOptions();
   const changed = new Set(input.changedFiles);
   const host = ts.createCompilerHost(options);
   const { getSourceFile, fileExists, readFile } = host;
   host.fileExists = (file) => (changed.has(file) ? input.baseContent(file) !== undefined : fileExists(file));
   host.readFile = (file) => (changed.has(file) ? input.baseContent(file) : readFile(file));
   host.getSourceFile = (file, languageVersion, ...rest) => {
-    if (!changed.has(file)) return getSourceFile(file, languageVersion, ...rest);
+    if (!changed.has(file)) return head.getSourceFile(file) ?? getSourceFile(file, languageVersion, ...rest);
     const content = input.baseContent(file);
     return content === undefined ? undefined : ts.createSourceFile(file, content, languageVersion, true);
   };
@@ -115,9 +133,10 @@ export interface Snapshots {
   base: ts.Program;
 }
 
-export function buildSnapshots(input: TypeBreakInput): Snapshots {
-  const { rootNames, options } = projectConfig(input.projectDir, []);
-  return { head: ts.createProgram(rootNames, options), base: baseProgram(rootNames, options, input) };
+/** head를 주면 그 Program(지금 프로젝트)을 그대로 쓴다: 규칙 판정과 같은 Program을 한 번만 만든다 */
+export function buildSnapshots(input: TypeBreakInput, head?: ts.Program): Snapshots {
+  const current = head ?? projectProgram(input.projectDir, []);
+  return { head: current, base: baseProgram(current, input) };
 }
 
 export function findTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = buildSnapshots(input)): TypeBreak[] {
@@ -125,7 +144,7 @@ export function findTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = bui
   const { head, base } = snapshots;
 
   const dependents = dependentsOf(changed, [head, base]);
-  const candidates = [...dependents.keys()].filter((file) => head.getSourceFile(file));
+  const candidates = [...dependents.keys()].filter((file) => head.getSourceFile(file) && !isNotApp(file));
   const before = new Set(errorsIn(base, candidates).map(diagnosticKey));
 
   return errorsIn(head, candidates)
