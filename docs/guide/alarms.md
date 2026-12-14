@@ -10,7 +10,7 @@
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (굴 지도) | [굴 지도](burrow-map.md) | 크리티컬 |
 
-**크리티컬**은 push를 막고, **경미**는 보여 주기만 합니다.
+**크리티컬**은 push를 막고, **경미**는 보여 주기만 합니다. 규칙을 끄거나 직접 추가하려면 [설정](configuration.md#disabledrules)과 [규칙 만들기](writing-rules.md)를 보세요.
 
 ---
 

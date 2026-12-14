@@ -93,6 +93,7 @@ mangbo pr 42               # GitHub PR #42 순찰 (--post: PR 코멘트로 게�
 ```
 
 전체 옵션은 [명령어](docs/guide/commands.md), 설정 파일은 [설정](docs/guide/configuration.md)을 보세요.
+팀에서 반복되는 버그는 [규칙 플러그인](docs/guide/writing-rules.md)으로 직접 추가할 수 있습니다.
 
 ## 상태
 
