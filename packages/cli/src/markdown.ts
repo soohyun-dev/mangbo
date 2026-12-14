@@ -29,9 +29,15 @@ function alarmBlock(alarm: FileAlarm, link: LocationLink): string {
   return `**${icon} ${label}** — ${link(alarm.file, alarm.assessment.site.startLine)} · ${decisionBasis(alarm)}\n> ${alarm.assessment.failureScenario}`;
 }
 
+/** 거쳐 온 파일들: 깨진 곳에서 원인 쪽으로 */
+function viaText(typeBreak: BurrowBreak): string {
+  if (!typeBreak.via?.length) return "";
+  return ` ← ${[...typeBreak.via].reverse().map((file) => `\`${file}\``).join(" ← ")}`;
+}
+
 function breakBlock(cause: string, breaks: BurrowBreak[], link: LocationLink): string {
   const fileCount = new Set(breaks.map((typeBreak) => typeBreak.file)).size;
-  const shown = breaks.slice(0, SHOWN_BREAK_LOCATIONS).map((typeBreak) => `- ${link(typeBreak.file, typeBreak.line)}`);
+  const shown = breaks.slice(0, SHOWN_BREAK_LOCATIONS).map((typeBreak) => `- ${link(typeBreak.file, typeBreak.line)}${viaText(typeBreak)}`);
   const rest = breaks.length - shown.length;
   return [
     `**🐍 땅 경보 (굴 지도)** — \`${cause}\``,
