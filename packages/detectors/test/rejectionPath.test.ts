@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { detectMissingRejectionPaths } from "../src/rejectionPath.ts";
-import { typedSnippet } from "../src/index.ts";
+import { siteSeverity, typedSnippet } from "../src/index.ts";
 
 /** reject 경로를 찾았는가 (찾지 못하면 안전 신호가 나와 LLM에 묻지 않는다) */
 function hasPath(code: string): boolean {
@@ -68,5 +68,41 @@ describe("reject 경로 찾기", () => {
   it("Promise.allSettled는 reject하지 않는다", () => {
     const code = `function f() { Promise.allSettled([fetch("/a"), fetch("/b")]).then((r) => console.log(r)); }`;
     assert.equal(hasPath(code), false);
+  });
+});
+
+describe("then 체인 심각도", () => {
+  function severity(code: string, line: number): string {
+    const { sourceFile, checker } = typedSnippet(code);
+    return siteSeverity(sourceFile, { ruleId: "unhandled-promise", startLine: line, endLine: line, question: "" }, checker);
+  }
+
+  it("클립보드 복사만 실패할 수 있으면 경미", () => {
+    const code = `const copy = async (text: string) => {
+  await navigator.clipboard.writeText(text);
+};
+function f() { void copy("a"); }`;
+    assert.equal(severity(code, 4), "minor");
+  });
+
+  it("데이터 로딩이 실패할 수 있으면 크리티컬", () => {
+    const code = `async function load() { const r = await fetch("/a"); return r.json(); }
+function f() { load().then((data) => console.log(data)); }`;
+    assert.equal(severity(code, 2), "critical");
+  });
+
+  it("경미한 API와 크리티컬 경로가 섞이면 크리티컬", () => {
+    const code = `async function save(text: string) {
+  await navigator.clipboard.writeText(text);
+  await fetch("/log", { method: "POST" });
+}
+function f() { void save("a"); }`;
+    assert.equal(severity(code, 5), "critical");
+  });
+
+  it("프로젝트 안에서 정의한 같은 이름 메서드(play)는 경미로 보지 않는다", () => {
+    const code = `type Game = { play: () => Promise<void> };
+function f(game: Game) { game.play().then(() => console.log("done")); }`;
+    assert.equal(severity(code, 2), "critical");
   });
 });
