@@ -6,7 +6,7 @@ import { narrateInKorean } from "../../core/src/narrate.ts";
 import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
 import { buildSnapshots, findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
-import { parseSource, projectProgram, type Site } from "../../detectors/src/index.ts";
+import { parseSource, projectProgram, type Rule, type Site } from "../../detectors/src/index.ts";
 import { changedFilesSince, changedLinesSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
 import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
 
@@ -14,6 +14,8 @@ export interface ReviewOptions {
   cwd: string;
   base: string;
   model: string;
+  /** 적용할 규칙. 없으면 기본 규칙 */
+  rules?: Rule[];
 }
 
 const REVIEWABLE = /\.(ts|tsx|js|jsx)$/;
@@ -98,6 +100,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
         votes: 3,
         challenges: 0,
         temperature: 0.6,
+        rules: options.rules,
         useDetectors: true,
         siteFilter: (site) => overlapsChange(site, ranges),
       },
