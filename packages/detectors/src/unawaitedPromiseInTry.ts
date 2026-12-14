@@ -21,7 +21,10 @@ export function detectUnawaitedPromiseInTry(sourceFile: ts.SourceFile): Signal[]
         ruleId: "unhandled-promise",
         kind: "alarm",
         line: lineOf(sourceFile, child),
-        message: "await 없이 둔 promise라 감싼 try/catch가 reject를 잡지 못한다.",
+        message: {
+          en: "The promise is not awaited, so the surrounding try/catch cannot catch its rejection.",
+          ko: "await 없이 둔 promise라 감싼 try/catch가 reject를 잡지 못한다.",
+        },
       });
     });
   });

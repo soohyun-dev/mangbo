@@ -1,5 +1,6 @@
 import type { SiteAssessment } from "../../core/src/assess.ts";
-import type { AlarmKind } from "../../detectors/src/index.ts";
+import type { AlarmKind, Language } from "../../detectors/src/index.ts";
+import { messages } from "./messages.ts";
 
 export interface FileAlarm {
   file: string;
@@ -36,26 +37,23 @@ export interface ReviewSummary {
 }
 
 /** 🦅 보안·유출 / 🐍 크래시·손상 / 🦂 잠복 */
-const ALARM_LABELS: Record<AlarmKind, { icon: string; label: string }> = {
-  sky: { icon: "🦅", label: "하늘 경보" },
-  ground: { icon: "🐍", label: "땅 경보" },
-  latent: { icon: "🦂", label: "잠복 경보" },
-};
+const ALARM_ICONS: Record<AlarmKind, string> = { sky: "🦅", ground: "🐍", latent: "🦂" };
 
-export function alarmLabel(alarm: AlarmKind): { icon: string; label: string } {
-  return ALARM_LABELS[alarm];
+export function alarmLabel(alarm: AlarmKind, language: Language): { icon: string; label: string } {
+  return { icon: ALARM_ICONS[alarm], label: messages(language).alarmLabel[alarm] };
 }
 
 /** 판정 근거: 구조로 확정했는지, 모델 투표로 확정했는지 */
-export function decisionBasis(alarm: FileAlarm): string {
+export function decisionBasis(alarm: FileAlarm, language: Language): string {
   const { assessment } = alarm;
-  return assessment.decidedBy === "detector" ? "구조 확인" : `${assessment.votesCast}표 일치`;
+  const text = messages(language);
+  return assessment.decidedBy === "detector" ? text.decidedByStructure : text.votes(assessment.votesCast);
 }
 
-function formatAlarm(alarm: FileAlarm): string {
+function formatAlarm(alarm: FileAlarm, language: Language): string {
   const { file, assessment } = alarm;
-  const { icon, label } = alarmLabel(assessment.alarm);
-  const how = decisionBasis(alarm);
+  const { icon, label } = alarmLabel(assessment.alarm, language);
+  const how = decisionBasis(alarm, language);
   return [`${icon} ${label} — ${file}:${assessment.site.startLine}  (${how})`, `   ${assessment.failureScenario}`].join(
     "\n",
   );
@@ -96,15 +94,16 @@ export function mostCommonMessage(breaks: BurrowBreak[]): string {
 }
 
 /** 굴 지도 경보: 컴파일러로 확정한 것이라 크리티컬이다 */
-function formatBreakGroup(cause: string, breaks: BurrowBreak[]): string {
+function formatBreakGroup(cause: string, breaks: BurrowBreak[], language: Language): string {
+  const text = messages(language);
   const fileCount = new Set(breaks.map((typeBreak) => typeBreak.file)).size;
   const shown = breaks.slice(0, SHOWN_BREAK_LOCATIONS).map((typeBreak) => `   · ${breakLocation(typeBreak)}`);
   const rest = breaks.length - shown.length;
   return [
-    `🐍 땅 경보 — ${cause}  (굴 지도)`,
-    `   이번 변경으로 파일 ${fileCount}개, ${breaks.length}곳이 깨진다: ${mostCommonMessage(breaks)}`,
+    `🐍 ${text.alarmLabel.ground} — ${cause}  (${text.burrowMap})`,
+    `   ${text.breakSummary(fileCount, breaks.length, mostCommonMessage(breaks))}`,
     ...shown,
-    ...(rest > 0 ? [`   · 외 ${rest}곳`] : []),
+    ...(rest > 0 ? [`   · ${text.morePlaces(rest)}`] : []),
   ].join("\n");
 }
 
@@ -122,27 +121,29 @@ export interface ReportOptions {
   persona: boolean;
   /** 무경보 연속 기록 (push 전 순찰에서만) */
   streak?: number;
+  /** 보고 언어. 기본 한국어 */
+  language?: Language;
 }
 
 /** 페르소나를 끈 담백한 보고 */
-function formatPlain(summary: ReviewSummary): string {
+function formatPlain(summary: ReviewSummary, language: Language): string {
+  const text = messages(language);
   const critical = criticalAlarms(summary);
   const minor = minorAlarms(summary);
   const breakGroups = groupBreaksByCause(summary.burrowBreaks);
-  const lines = [`파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 검사.`];
-  for (const notice of summary.notices ?? []) lines.push(`[안내] ${notice}`);
+  const lines = [text.plainChecked(summary.fileCount, summary.changedLineCount)];
+  for (const notice of summary.notices ?? []) lines.push(`[${text.plainNotice}] ${notice}`);
   for (const [cause, breaks] of breakGroups) {
-    lines.push(`[크리티컬] ${cause} 변경으로 다른 파일 ${breaks.length}곳의 타입이 깨짐: ${mostCommonMessage(breaks)}`);
+    lines.push(`[${text.plainCritical}] ${text.plainBreak(cause, breaks.length, mostCommonMessage(breaks))}`);
     for (const typeBreak of breaks.slice(0, SHOWN_BREAK_LOCATIONS)) lines.push(`  ${breakLocation(typeBreak)}`);
   }
   for (const { file, assessment } of critical) {
-    lines.push(`[크리티컬] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
+    lines.push(`[${text.plainCritical}] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
   }
   for (const { file, assessment } of minor) {
-    lines.push(`[경미] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
+    lines.push(`[${text.plainMinor}] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
   }
-  const criticalCount = critical.length + breakGroups.size;
-  lines.push(criticalCount > 0 ? `크리티컬 ${criticalCount}건.` : "크리티컬 없음.");
+  lines.push(text.plainTotal(critical.length + breakGroups.size));
   return lines.join("\n");
 }
 
@@ -151,9 +152,11 @@ function formatPlain(summary: ReviewSummary): string {
  * 크리티컬 경보가 없으면 "근무 이상 무"와 무경보 연속 기록으로 끝낸다.
  */
 export function formatReport(summary: ReviewSummary, options: ReportOptions = { persona: true }): string {
-  if (!options.persona) return formatPlain(summary);
+  const language = options.language ?? "ko";
+  if (!options.persona) return formatPlain(summary, language);
+  const text = messages(language);
   const seconds = (summary.elapsedMs / 1000).toFixed(0);
-  const patrol = `🌅 교대 완료. 파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 순찰. (${seconds}초)`;
+  const patrol = `${text.patrol(summary.fileCount, summary.changedLineCount)} ${text.seconds(seconds)}`;
   const critical = criticalAlarms(summary);
   const minor = minorAlarms(summary);
   const breakGroups = groupBreaksByCause(summary.burrowBreaks);
@@ -161,17 +164,14 @@ export function formatReport(summary: ReviewSummary, options: ReportOptions = { 
 
   const lines = [patrol];
   for (const notice of summary.notices ?? []) lines.push(`⚠️  ${notice}`);
-  for (const [cause, breaks] of breakGroups) lines.push("", formatBreakGroup(cause, breaks));
-  if (critical.length > 0) lines.push("", ...critical.map(formatAlarm));
-  if (minor.length > 0) {
-    lines.push("", `📝 경미 ${minor.length}건 — 실패해도 피드백만 빠지는 곳. push는 막지 않는다.`, ...minor.map(formatMinor));
-  }
+  for (const [cause, breaks] of breakGroups) lines.push("", formatBreakGroup(cause, breaks, language));
+  if (critical.length > 0) lines.push("", ...critical.map((alarm) => formatAlarm(alarm, language)));
+  if (minor.length > 0) lines.push("", text.minorHeader(minor.length), ...minor.map(formatMinor));
   lines.push("");
   if (criticalCount > 0) {
-    lines.push(`🚨 경보 ${criticalCount}건. 그 외 이상 없음.`);
+    lines.push(text.alarmTotal(criticalCount));
   } else {
-    const streak = options.streak ? ` (무경보 ${options.streak}번째 순찰)` : "";
-    lines.push(`🌙 망보 근무 이상 무. 굴은 안전하다.${streak}`);
+    lines.push(options.streak ? `${text.allQuiet} ${text.streak(options.streak)}` : text.allQuiet);
   }
   return lines.join("\n");
 }

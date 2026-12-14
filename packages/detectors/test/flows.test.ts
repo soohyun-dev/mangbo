@@ -33,8 +33,8 @@ function check(base: Record<string, string>, head: Record<string, string>, flows
   });
   const result = findFlowBreaks(snapshots, dir, flows, new Set(changed));
   return {
-    breaks: result.breaks.map((item) => ({ file: relative(dir, item.file), message: item.message, cause: relative(dir, item.cause) })),
-    problems: result.problems,
+    breaks: result.breaks.map((item) => ({ file: relative(dir, item.file), message: item.message.ko, cause: relative(dir, item.cause) })),
+    problems: result.problems.map((problem) => problem.ko),
   };
 }
 

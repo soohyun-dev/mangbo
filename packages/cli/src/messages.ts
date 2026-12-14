@@ -1,0 +1,159 @@
+import type { AlarmKind, Language } from "../../detectors/src/index.ts";
+
+/**
+ * 망보가 화면에 쓰는 모든 문장. 언어마다 같은 모양을 채운다.
+ * 망보의 말투(무전 보고처럼 짧고 건조하게)는 두 언어 모두 지킨다.
+ */
+export interface Messages {
+  alarmLabel: Record<AlarmKind, string>;
+  decidedByStructure: string;
+  votes: (count: number) => string;
+  burrowMap: string;
+
+  patrol: (files: number, lines: number) => string;
+  seconds: (seconds: string) => string;
+  breakSummary: (files: number, places: number, message: string) => string;
+  morePlaces: (count: number) => string;
+  minorHeader: (count: number) => string;
+  minorSummary: (count: number) => string;
+  alarmTotal: (count: number) => string;
+  allQuiet: string;
+  streak: (count: number) => string;
+
+  plainChecked: (files: number, lines: number) => string;
+  plainNotice: string;
+  plainCritical: string;
+  plainMinor: string;
+  plainBreak: (cause: string, places: number, message: string) => string;
+  plainTotal: (count: number) => string;
+
+  markdownTitle: string;
+  markdownFooter: string;
+
+  usage: (base: string, model: string) => string;
+  pluginFallback: (reason: string) => string;
+  modelUnreachable: (url: string) => string;
+  patrolSkipped: string;
+  patrolFailed: string;
+  ollamaInstall: string;
+  modelReady: (model: string) => string;
+  modelMissing: (model: string) => string;
+  hookRemoved: string;
+  noHook: string;
+  hookInstalled: (path: string) => string;
+  hookScope: (base: string) => string;
+  hookSkippedHooksPath: (setting: string) => string;
+  hookSkippedExisting: string;
+  hookManual: (command: string) => string;
+  modelNotReady: string;
+  posted: (pr: number, created: boolean) => string;
+}
+
+const ko: Messages = {
+  alarmLabel: { sky: "하늘 경보", ground: "땅 경보", latent: "잠복 경보" },
+  decidedByStructure: "구조 확인",
+  votes: (count) => `${count}표 일치`,
+  burrowMap: "굴 지도",
+
+  patrol: (files, lines) => `🌅 교대 완료. 파일 ${files}개, 변경 ${lines}줄 순찰.`,
+  seconds: (seconds) => `(${seconds}초)`,
+  breakSummary: (files, places, message) => `이번 변경으로 파일 ${files}개, ${places}곳이 깨진다: ${message}`,
+  morePlaces: (count) => `외 ${count}곳`,
+  minorHeader: (count) => `📝 경미 ${count}건 — 실패해도 피드백만 빠지는 곳. push는 막지 않는다.`,
+  minorSummary: (count) => `📝 경미 ${count}건 — 실패해도 피드백만 빠지는 곳`,
+  alarmTotal: (count) => `🚨 경보 ${count}건. 그 외 이상 없음.`,
+  allQuiet: "🌙 망보 근무 이상 무. 굴은 안전하다.",
+  streak: (count) => `(무경보 ${count}번째 순찰)`,
+
+  plainChecked: (files, lines) => `파일 ${files}개, 변경 ${lines}줄 검사.`,
+  plainNotice: "안내",
+  plainCritical: "크리티컬",
+  plainMinor: "경미",
+  plainBreak: (cause, places, message) => `${cause} 변경으로 다른 파일 ${places}곳이 깨짐: ${message}`,
+  plainTotal: (count) => (count > 0 ? `크리티컬 ${count}건.` : "크리티컬 없음."),
+
+  markdownTitle: "### 망보 순찰 보고",
+  markdownFooter: "<sub>로컬 모델로 순찰했습니다. 코드는 이 머신 밖으로 나가지 않았습니다.</sub>",
+
+  usage: (base, model) => `사용:
+  mangbo init [--model=${model}] [--uninstall]
+  mangbo review [--base=${base}] [--model=${model}] [--keep-model]
+  mangbo pr <번호> [--post] [--model=${model}]`,
+  pluginFallback: (reason) => `⚠️  규칙 플러그인: ${reason}. 기본 규칙으로 순찰한다.`,
+  modelUnreachable: (url) => `Ollama(${url})에 연결할 수 없다`,
+  patrolSkipped: "이번 순찰은 건너뛴다. (ollama serve 또는 Ollama 앱 실행)",
+  patrolFailed: "순찰하지 못했다.",
+  ollamaInstall: "설치: https://ollama.com (설치 후 Ollama 앱 실행)",
+  modelReady: (model) => `✅ Ollama 연결, 모델 ${model} 준비됨`,
+  modelMissing: (model) => `⚠️  모델 ${model}이 없다. 받기: ollama pull ${model}`,
+  hookRemoved: "🗑️  망보 pre-push 훅을 지웠다.",
+  noHook: "망보가 설치한 훅이 없다.",
+  hookInstalled: (path) => `✅ push 전 순찰 훅 설치: ${path}`,
+  hookScope: (base) => `   기준 브랜치 ${base}에서 바뀐 줄만 본다. 한 번 건너뛰기: MANGBO_SKIP=1 git push`,
+  hookSkippedHooksPath: (setting) => `⚠️  훅을 설치하지 않았다: 훅 폴더를 다른 도구가 관리한다 (core.hooksPath=${setting})`,
+  hookSkippedExisting: "⚠️  훅을 설치하지 않았다: 이미 다른 pre-push 훅이 있다",
+  hookManual: (command) => `   그 훅에 직접 한 줄 추가: ${command}`,
+  modelNotReady: "   모델이 준비되기 전에는 순찰을 건너뛰고 push는 막지 않는다.",
+  posted: (pr, created) => `📮 PR #${pr}에 보초 일지를 ${created ? "남겼다" : "갱신했다"}.`,
+};
+
+const en: Messages = {
+  alarmLabel: { sky: "Sky alarm", ground: "Ground alarm", latent: "Lurking alarm" },
+  decidedByStructure: "structural",
+  votes: (count) => `${count}/${count} votes`,
+  burrowMap: "Burrow Map",
+
+  patrol: (files, lines) => `🌅 Shift started. Patrolled ${files} ${files === 1 ? "file" : "files"}, ${lines} changed ${lines === 1 ? "line" : "lines"}.`,
+  seconds: (seconds) => `(${seconds}s)`,
+  breakSummary: (files, places, message) =>
+    `This change breaks ${places} ${places === 1 ? "place" : "places"} in ${files} ${files === 1 ? "file" : "files"}: ${message}`,
+  morePlaces: (count) => `${count} more`,
+  minorHeader: (count) => `📝 ${count} minor — failures only lose user feedback. Push is not blocked.`,
+  minorSummary: (count) => `📝 ${count} minor — failures only lose user feedback`,
+  alarmTotal: (count) => `🚨 ${count} ${count === 1 ? "alarm" : "alarms"}. All else quiet.`,
+  allQuiet: "🌙 All quiet on watch. The burrow is safe.",
+  streak: (count) => `(${count} quiet ${count === 1 ? "patrol" : "patrols"} in a row)`,
+
+  plainChecked: (files, lines) => `Checked ${files} files, ${lines} changed lines.`,
+  plainNotice: "notice",
+  plainCritical: "critical",
+  plainMinor: "minor",
+  plainBreak: (cause, places, message) => `changing ${cause} breaks ${places} places elsewhere: ${message}`,
+  plainTotal: (count) => (count > 0 ? `${count} critical.` : "No critical issues."),
+
+  markdownTitle: "### Mangbo patrol report",
+  markdownFooter: "<sub>Reviewed by a local model. The code never left this machine.</sub>",
+
+  usage: (base, model) => `Usage:
+  mangbo init [--model=${model}] [--uninstall]
+  mangbo review [--base=${base}] [--model=${model}] [--keep-model]
+  mangbo pr <number> [--post] [--model=${model}]`,
+  pluginFallback: (reason) => `⚠️  Rule plugin: ${reason}. Patrolling with the built-in rules.`,
+  modelUnreachable: (url) => `Cannot reach Ollama at ${url}`,
+  patrolSkipped: "Skipping this patrol. (Run `ollama serve` or open the Ollama app.)",
+  patrolFailed: "Patrol failed.",
+  ollamaInstall: "Install: https://ollama.com (then open the Ollama app)",
+  modelReady: (model) => `✅ Ollama connected, model ${model} ready`,
+  modelMissing: (model) => `⚠️  Model ${model} is not installed. Get it: ollama pull ${model}`,
+  hookRemoved: "🗑️  Removed the Mangbo pre-push hook.",
+  noHook: "No hook installed by Mangbo.",
+  hookInstalled: (path) => `✅ Installed the pre-push patrol hook: ${path}`,
+  hookScope: (base) => `   Only lines changed since ${base} are checked. Skip once: MANGBO_SKIP=1 git push`,
+  hookSkippedHooksPath: (setting) => `⚠️  Hook not installed: another tool manages the hooks folder (core.hooksPath=${setting})`,
+  hookSkippedExisting: "⚠️  Hook not installed: a different pre-push hook already exists",
+  hookManual: (command) => `   Add this line to that hook yourself: ${command}`,
+  modelNotReady: "   Until the model is ready, patrols are skipped and pushes are not blocked.",
+  posted: (pr, created) => `📮 ${created ? "Posted" : "Updated"} the patrol report on PR #${pr}.`,
+};
+
+const MESSAGES: Record<Language, Messages> = { ko, en };
+
+export function messages(language: Language): Messages {
+  return MESSAGES[language];
+}
+
+/** 설정이 없을 때의 언어: 시스템 언어가 한국어면 한국어, 아니면 영어 */
+export function systemLanguage(env: NodeJS.ProcessEnv = process.env): Language {
+  const locale = env.LC_ALL || env.LC_MESSAGES || env.LANG || Intl.DateTimeFormat().resolvedOptions().locale;
+  return locale.toLowerCase().startsWith("ko") ? "ko" : "en";
+}

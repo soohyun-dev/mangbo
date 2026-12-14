@@ -7,7 +7,7 @@ import {
   type Registration,
   releases,
 } from "./registrations.ts";
-import type { Signal } from "./signal.ts";
+import type { Localized, Signal } from "./signal.ts";
 
 const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect"]);
 
@@ -175,11 +175,17 @@ function isReleasedOnEveryPath(registration: Registration, returns: ts.ReturnSta
 }
 
 /** 정리되지 않는 전역 등록을 망보 말투로: 무엇이 언마운트 뒤에 남는지 */
-function describeLeak(registration: Registration): string {
+function describeLeak(registration: Registration): Localized {
   if (registration.kind === "listener") {
-    return `cleanup이 없어 \`${registration.target}\`의 ${registration.eventType} 리스너가 언마운트 뒤에도 남는다.`;
+    return {
+      en: `With no cleanup, the ${registration.eventType} listener on \`${registration.target}\` outlives the component after unmount.`,
+      ko: `cleanup이 없어 \`${registration.target}\`의 ${registration.eventType} 리스너가 언마운트 뒤에도 남는다.`,
+    };
   }
-  return "cleanup이 없어 `setInterval`이 언마운트 뒤에도 계속 실행된다.";
+  return {
+    en: "With no cleanup, `setInterval` keeps running after unmount.",
+    ko: "cleanup이 없어 `setInterval`이 언마운트 뒤에도 계속 실행된다.",
+  };
 }
 
 /**
@@ -230,7 +236,10 @@ export function detectEffectCleanupPairs(sourceFile: ts.SourceFile, checker?: ts
         ruleId: "effect-cleanup",
         kind: "safe",
         line,
-        message: "모든 등록이 cleanup에서 같은 대상·핸들러로 해제된다.",
+        message: {
+          en: "Every registration is released in cleanup with the same target and handler.",
+          ko: "모든 등록이 cleanup에서 같은 대상·핸들러로 해제된다.",
+        },
       });
       return;
     }

@@ -64,7 +64,10 @@ export function detectEffectReturnsSubscription(
       ruleId: "effect-cleanup",
       kind: "safe",
       line: lineOf(sourceFile, returned),
-      message: "subscribe가 돌려준 해제 함수를 그대로 cleanup으로 반환한다.",
+      message: {
+        en: "The effect returns the unsubscribe function from subscribe as its cleanup.",
+        ko: "subscribe가 돌려준 해제 함수를 그대로 cleanup으로 반환한다.",
+      },
     });
   });
 

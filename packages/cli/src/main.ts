@@ -4,13 +4,15 @@
  *   mangbo init [--model=qwen3.5:9b] [--uninstall]   Ollama·모델 확인, push 전 훅 설치
  *   mangbo review [--base=main] [--model=qwen3.5:9b] [--keep-model]
  *   mangbo pr <번호> [--post] [--model=qwen3.5:9b]      GitHub PR을 순찰하고, --post면 코멘트로 게시
+ * 모든 명령은 --lang=en|ko 로 보고 언어를 고를 수 있다 (기본: 설정 → 시스템 언어)
  * 크리티컬 경보가 있으면 종료 코드 1 (push 전 훅에서 막는다). 경미한 경보는 보여 주기만 한다.
  */
 import { fileURLToPath } from "node:url";
 import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
-import type { Rule } from "../../detectors/src/index.ts";
+import type { Language, Rule } from "../../detectors/src/index.ts";
 import { repositoryRoot } from "./diff.ts";
 import { type MangboConfig, readConfig } from "./config.ts";
+import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
 import { activeRules, loadPluginRules, PluginError } from "./plugins.ts";
@@ -21,22 +23,33 @@ import { recordPatrol } from "./streak.ts";
 
 const DEFAULT_BASE = "main";
 const DEFAULT_MODEL = "qwen3.5:9b";
-const USAGE = `사용:
-  mangbo init [--model=${DEFAULT_MODEL}] [--uninstall]
-  mangbo review [--base=${DEFAULT_BASE}] [--model=${DEFAULT_MODEL}] [--keep-model]
-  mangbo pr <번호> [--post] [--model=${DEFAULT_MODEL}]`;
-
 function flag(args: string[], name: string): string | undefined {
   return args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
+/** 보고 언어: --lang > 설정 > 시스템 언어 */
+function languageFor(args: string[], config?: MangboConfig): Language {
+  const requested = flag(args, "lang");
+  if (requested === "ko" || requested === "en") return requested;
+  return config?.language ?? systemLanguage();
+}
+
+/** 저장소 밖에서도 쓸 수 있게: 설정을 못 읽으면 없는 것으로 본다 */
+function configHere(): MangboConfig | undefined {
+  try {
+    return readConfig(repositoryRoot(process.cwd()));
+  } catch {
+    return undefined;
+  }
+}
+
 /** 설정대로 규칙을 고른다. 플러그인을 불러오지 못하면 경고하고 기본 규칙으로 순찰한다 */
-async function rulesFor(repoRoot: string, config: MangboConfig): Promise<Rule[] | undefined> {
+async function rulesFor(repoRoot: string, config: MangboConfig, language: Language): Promise<Rule[] | undefined> {
   try {
     return activeRules(await loadPluginRules(repoRoot, config.plugins), config.disabledRules);
   } catch (error) {
     if (!(error instanceof PluginError)) throw error;
-    console.log(`⚠️  규칙 플러그인: ${error.message}. 기본 규칙으로 순찰한다.`);
+    console.log(messages(language).pluginFallback(error.message));
     return undefined;
   }
 }
@@ -44,21 +57,23 @@ async function rulesFor(repoRoot: string, config: MangboConfig): Promise<Rule[] 
 async function runReview(args: string[]): Promise<number> {
   const repoRoot = repositoryRoot(process.cwd());
   const config = readConfig(repoRoot);
+  const language = languageFor(args, config);
+  const text = messages(language);
   const model = flag(args, "model") ?? config.model ?? DEFAULT_MODEL;
   const fromHook = args.includes("--hook");
   try {
     const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
-    const rules = await rulesFor(repoRoot, config);
-    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows });
+    const rules = await rulesFor(repoRoot, config, language);
+    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, language });
     const blocked = blocksPush(summary);
     // 무경보 연속 기록은 실제 push 전 순찰만 센다
     const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
-    console.log(formatReport(summary, { persona: config.persona, streak }));
+    console.log(formatReport(summary, { persona: config.persona, streak, language }));
     return blocked ? 1 : 0;
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
     // 보초가 자리를 비웠다고 push까지 막지는 않는다
-    console.log(`📡 ${error.message}. 이번 순찰은 건너뛴다. (ollama serve 또는 Ollama 앱 실행)`);
+    console.log(`📡 ${text.modelUnreachable(error.baseUrl)}. ${text.patrolSkipped}`);
     return fromHook ? 0 : 2;
   } finally {
     // 16GB 맥에서 다른 작업과 같이 쓰도록, 리뷰가 끝나면 모델을 바로 내린다.
@@ -86,42 +101,43 @@ function hookReviewCommand(base: string, model: string): string {
   return `"${process.execPath}" "${entry}" ${args}`;
 }
 
-async function checkModel(model: string): Promise<boolean> {
+async function checkModel(model: string, text: Messages): Promise<boolean> {
   try {
     const models = await installedModels();
     if (models.includes(model)) {
-      console.log(`✅ Ollama 연결, 모델 ${model} 준비됨`);
+      console.log(text.modelReady(model));
       return true;
     }
-    console.log(`⚠️  모델 ${model}이 없다. 받기: ollama pull ${model}`);
+    console.log(text.modelMissing(model));
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
-    console.log(`⚠️  ${error.message}. 설치: https://ollama.com (설치 후 Ollama 앱 실행)`);
+    console.log(`⚠️  ${text.modelUnreachable(error.baseUrl)}. ${text.ollamaInstall}`);
   }
   return false;
 }
 
 async function runInit(args: string[]): Promise<number> {
   const repoRoot = repositoryRoot(process.cwd());
+  const text = messages(languageFor(args, readConfig(repoRoot)));
   if (args.includes("--uninstall")) {
-    console.log(uninstallHook(repoRoot) ? "🗑️  망보 pre-push 훅을 지웠다." : "망보가 설치한 훅이 없다.");
+    console.log(uninstallHook(repoRoot) ? text.hookRemoved : text.noHook);
     return 0;
   }
 
   const model = flag(args, "model") ?? DEFAULT_MODEL;
-  const ready = await checkModel(model);
+  const ready = await checkModel(model, text);
   const base = defaultBase(repoRoot);
   const command = hookReviewCommand(base, model);
   const plan = installHook(repoRoot, command);
 
   if (plan.action === "write") {
-    console.log(`✅ push 전 순찰 훅 설치: ${plan.path}`);
-    console.log(`   기준 브랜치 ${base}에서 바뀐 줄만 본다. 한 번 건너뛰기: MANGBO_SKIP=1 git push`);
+    console.log(text.hookInstalled(plan.path));
+    console.log(text.hookScope(base));
   } else {
-    console.log(`⚠️  훅을 설치하지 않았다: ${plan.reason}`);
-    console.log(`   그 훅에 직접 한 줄 추가: ${command}`);
+    console.log(plan.reason === "hooks-path" ? text.hookSkippedHooksPath(plan.hooksPath) : text.hookSkippedExisting);
+    console.log(text.hookManual(command));
   }
-  if (!ready) console.log("   모델이 준비되기 전에는 순찰을 건너뛰고 push는 막지 않는다.");
+  if (!ready) console.log(text.modelNotReady);
   return 0;
 }
 
@@ -131,29 +147,32 @@ async function runInit(args: string[]): Promise<number> {
  */
 async function runPullRequest(args: string[]): Promise<number> {
   const number = Number(args.find((arg) => !arg.startsWith("--")));
+  const repoRoot = repositoryRoot(process.cwd());
+  const config = readConfig(repoRoot);
+  const language = languageFor(args, config);
+  const text = messages(language);
   if (!Number.isInteger(number) || number <= 0) {
-    console.log(USAGE);
+    console.log(text.usage(DEFAULT_BASE, DEFAULT_MODEL));
     return 2;
   }
-  const repoRoot = repositoryRoot(process.cwd());
-  const model = flag(args, "model") ?? readConfig(repoRoot).model ?? DEFAULT_MODEL;
+  const model = flag(args, "model") ?? config.model ?? DEFAULT_MODEL;
   const pr = pullRequestInfo(number, repoRoot);
   const checkout = checkoutPullRequest(pr, repoRoot);
   try {
     const prConfig = readConfig(checkout.dir);
-    const rules = await rulesFor(checkout.dir, prConfig);
-    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows });
-    const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit));
+    const rules = await rulesFor(checkout.dir, prConfig, language);
+    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, language });
+    const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), language);
     if (!args.includes("--post")) {
       console.log(body);
       return 0;
     }
     const result = postReport(pr, body, repoRoot);
-    console.log(`📮 PR #${number}에 보초 일지를 ${result === "created" ? "남겼다" : "갱신했다"}.`);
+    console.log(text.posted(number, result === "created"));
     return 0;
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
-    console.log(`📡 ${error.message}. 순찰하지 못했다.`);
+    console.log(`📡 ${text.modelUnreachable(error.baseUrl)}. ${text.patrolFailed}`);
     return 2;
   } finally {
     checkout.remove();
@@ -170,7 +189,7 @@ async function main(): Promise<number> {
   }
   if (command === "init") return runInit(args);
   if (command === "pr") return runPullRequest(args);
-  console.log(USAGE);
+  console.log(messages(languageFor(args, configHere())).usage(DEFAULT_BASE, DEFAULT_MODEL));
   return command === undefined || command === "--help" ? 0 : 2;
 }
 

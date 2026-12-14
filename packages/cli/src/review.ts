@@ -7,7 +7,15 @@ import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLin
 import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
 import { buildSnapshots, findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
-import { parseSource, projectProgram, type Rule, type Site } from "../../detectors/src/index.ts";
+import {
+  inLanguage,
+  type Language,
+  type Message,
+  parseSource,
+  projectProgram,
+  type Rule,
+  type Site,
+} from "../../detectors/src/index.ts";
 import { changedFilesSince, changedLinesSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
 import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
 
@@ -19,6 +27,8 @@ export interface ReviewOptions {
   rules?: Rule[];
   /** 굴 지도가 지킬 흐름 */
   flows?: Flow[];
+  /** 보고 언어. 기본 한국어 */
+  language?: Language;
 }
 
 const REVIEWABLE = /\.(ts|tsx|js|jsx)$/;
@@ -30,7 +40,7 @@ const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$/;
  * 굴 지도 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러, 그리고 끊긴 짝(이벤트·Context).
  * 둘 다 변경 전·후 프로젝트를 타입 검사기로 비교하므로 tsconfig가 있는 TypeScript 프로젝트에서만 본다.
  */
-function typedBreaks(root: string, base: string, changed: string[], flows: Flow[]): BurrowFindings {
+function typedBreaks(root: string, base: string, changed: string[], flows: Flow[], language: Language): BurrowFindings {
   if (!ts.findConfigFile(root, ts.sys.fileExists)) return { breaks: [], notices: [] };
   const typed = changed.filter((file) => TYPED_SOURCE.test(file));
   if (typed.length === 0) return { breaks: [], notices: [] };
@@ -41,10 +51,10 @@ function typedBreaks(root: string, base: string, changed: string[], flows: Flow[
     baseContent: (file: string) => fileAtBase(base, relative(root, file), root),
   };
   const snapshots = buildSnapshots(input);
-  const toBreak = (item: { file: string; line: number; message: string; cause: string; path?: string[] }): BurrowBreak => ({
+  const toBreak = (item: { file: string; line: number; message: Message; cause: string; path?: string[] }): BurrowBreak => ({
     file: relative(root, item.file),
     line: item.line,
-    message: item.message,
+    message: inLanguage(item.message, language),
     cause: relative(root, item.cause),
     via: item.path?.slice(1, -1).map((file) => relative(root, file)),
   });
@@ -52,7 +62,7 @@ function typedBreaks(root: string, base: string, changed: string[], flows: Flow[
   const flowBreaks = flowCheck.breaks.map((item) => ({ ...toBreak(item), via: undefined }));
   return {
     breaks: [...[...findTypeBreaks(input, snapshots), ...findPairBreaks(snapshots)].map(toBreak), ...flowBreaks],
-    notices: flowCheck.problems,
+    notices: flowCheck.problems.map((problem) => inLanguage(problem, language)),
   };
 }
 
@@ -60,13 +70,19 @@ function typedBreaks(root: string, base: string, changed: string[], flows: Flow[
  * 굴 지도 ②: 이번에 사라진 페이지·API·public 파일을 아직 가리키는 링크.
  * 지워진 파일이 있을 때만 본다.
  */
-function routeBreaks(root: string, base: string, changed: string[]): BurrowBreak[] {
+function routeBreaks(root: string, base: string, changed: string[], language: Language): BurrowBreak[] {
   if (!changed.some((file) => !existsSync(join(root, file)))) return [];
   return findRouteBreaks({ baseFiles: filesAtBase(base, root), headFiles: filesNow(root), read: diskReader(root) }).map(
     (routeBreak) => ({
       file: routeBreak.file,
       line: routeBreak.line,
-      message: `\`${routeBreak.link}\` 링크가 가리키던 곳이 사라졌다`,
+      message: inLanguage(
+        {
+          en: `The page \`${routeBreak.link}\` points to is gone`,
+          ko: `\`${routeBreak.link}\` 링크가 가리키던 곳이 사라졌다`,
+        },
+        language,
+      ),
       cause: routeBreak.cause,
     }),
   );
@@ -79,12 +95,12 @@ interface BurrowFindings {
   notices: string[];
 }
 
-function burrowBreaks(cwd: string, base: string, flows: Flow[]): BurrowFindings {
+function burrowBreaks(cwd: string, base: string, flows: Flow[], language: Language): BurrowFindings {
   const root = realpathSync(cwd);
   const changed = changedFilesSince(base, root);
   if (changed.length === 0) return { breaks: [], notices: [] };
-  const typed = typedBreaks(root, base, changed, flows);
-  return { breaks: [...typed.breaks, ...routeBreaks(root, base, changed)], notices: typed.notices };
+  const typed = typedBreaks(root, base, changed, flows, language);
+  return { breaks: [...typed.breaks, ...routeBreaks(root, base, changed, language)], notices: typed.notices };
 }
 
 function overlapsChange(site: Site, ranges: LineRange[]): boolean {
@@ -96,6 +112,7 @@ function overlapsChange(site: Site, ranges: LineRange[]): boolean {
  * 이번 변경과 무관한 기존 코드에는 경보하지 않는다.
  */
 export async function review(options: ReviewOptions): Promise<ReviewSummary> {
+  const language = options.language ?? "ko";
   const changed = changedLinesSince(options.base, options.cwd);
   const files = [...changed].filter(([file]) => REVIEWABLE.test(file) && !SKIPPED.test(file));
   const alarms: FileAlarm[] = [];
@@ -116,6 +133,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
         challenges: 0,
         temperature: 0.6,
         rules: options.rules,
+        language,
         useDetectors: true,
         siteFilter: (site) => overlapsChange(site, ranges),
       },
@@ -125,7 +143,8 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     siteCount += assessments.length;
     elapsedMs += assessments.reduce((sum, assessment) => sum + assessment.elapsedMs, 0);
     for (const assessment of assessments.filter((candidate) => candidate.confirmed)) {
-      const report = await narrateInKorean(assessment.failureScenario, options.model);
+      // 모델은 영어로 설명한다. 한국어 보고일 때만 다듬는다
+      const report = language === "ko" ? await narrateInKorean(assessment.failureScenario, options.model) : assessment.failureScenario;
       alarms.push({ file, assessment: { ...assessment, failureScenario: report } });
     }
   }
@@ -134,7 +153,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
     0,
   );
-  const burrow = burrowBreaks(options.cwd, options.base, options.flows ?? []);
+  const burrow = burrowBreaks(options.cwd, options.base, options.flows ?? [], language);
   return {
     fileCount: files.length,
     changedLineCount,

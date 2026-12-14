@@ -12,5 +12,20 @@ export interface Signal {
   ruleId: string;
   kind: SignalKind;
   line: number;
-  message: string;
+  message: Message;
+}
+
+/** 출력 언어 */
+export type Language = "en" | "ko";
+
+/** 두 언어로 쓴 문장. 플러그인은 문자열 하나만 줘도 된다 */
+export interface Localized {
+  en: string;
+  ko: string;
+}
+
+export type Message = string | Localized;
+
+export function inLanguage(message: Message, language: Language): string {
+  return typeof message === "string" ? message : message[language];
 }
