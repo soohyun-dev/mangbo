@@ -1,11 +1,12 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { assessSource } from "../../core/src/assess.ts";
 import { narrateInKorean } from "../../core/src/narrate.ts";
+import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
 import { findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import { parseSource, projectProgram, type Site } from "../../detectors/src/index.ts";
-import { changedFilesSince, changedLinesSince, fileAtBase, type LineRange } from "./diff.ts";
+import { changedFilesSince, changedLinesSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
 import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
 
 export interface ReviewOptions {
@@ -20,18 +21,17 @@ const SKIPPED = /(\.d\.ts|\.test\.[jt]sx?|\.spec\.[jt]sx?|\.stories\.[jt]sx?)$/;
 const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$/;
 
 /**
- * 굴 지도: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러.
+ * 굴 지도 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러.
  * tsconfig가 있는 TypeScript 프로젝트에서만 본다.
  */
-function burrowBreaks(cwd: string, base: string): BurrowBreak[] {
-  const root = realpathSync(cwd);
+function typeBreaks(root: string, base: string, changed: string[]): BurrowBreak[] {
   if (!ts.findConfigFile(root, ts.sys.fileExists)) return [];
-  const changed = changedFilesSince(base, root).filter((file) => TYPED_SOURCE.test(file));
-  if (changed.length === 0) return [];
+  const typed = changed.filter((file) => TYPED_SOURCE.test(file));
+  if (typed.length === 0) return [];
 
   return findTypeBreaks({
     projectDir: root,
-    changedFiles: changed.map((file) => join(root, file)),
+    changedFiles: typed.map((file) => join(root, file)),
     baseContent: (file) => fileAtBase(base, relative(root, file), root),
   }).map((typeBreak) => ({
     file: relative(root, typeBreak.file),
@@ -39,6 +39,30 @@ function burrowBreaks(cwd: string, base: string): BurrowBreak[] {
     message: typeBreak.message,
     cause: relative(root, typeBreak.cause),
   }));
+}
+
+/**
+ * 굴 지도 ②: 이번에 사라진 페이지·API·public 파일을 아직 가리키는 링크.
+ * 지워진 파일이 있을 때만 본다.
+ */
+function routeBreaks(root: string, base: string, changed: string[]): BurrowBreak[] {
+  if (!changed.some((file) => !existsSync(join(root, file)))) return [];
+  return findRouteBreaks({ baseFiles: filesAtBase(base, root), headFiles: filesNow(root), read: diskReader(root) }).map(
+    (routeBreak) => ({
+      file: routeBreak.file,
+      line: routeBreak.line,
+      message: `\`${routeBreak.link}\` 링크가 가리키던 곳이 사라졌다`,
+      cause: routeBreak.cause,
+    }),
+  );
+}
+
+/** 굴 지도: 이번 변경이 다른 곳에서 끊어 놓은 연결 */
+function burrowBreaks(cwd: string, base: string): BurrowBreak[] {
+  const root = realpathSync(cwd);
+  const changed = changedFilesSince(base, root);
+  if (changed.length === 0) return [];
+  return [...typeBreaks(root, base, changed), ...routeBreaks(root, base, changed)];
 }
 
 function overlapsChange(site: Site, ranges: LineRange[]): boolean {

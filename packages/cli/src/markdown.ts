@@ -35,7 +35,7 @@ function breakBlock(cause: string, breaks: BurrowBreak[], link: LocationLink): s
   const rest = breaks.length - shown.length;
   return [
     `**🐍 땅 경보 (굴 지도)** — \`${cause}\``,
-    `> 이번 변경으로 diff 밖의 파일 ${fileCount}개, ${breaks.length}곳이 깨진다: ${mostCommonMessage(breaks)}`,
+    `> 이번 변경으로 파일 ${fileCount}개, ${breaks.length}곳이 깨진다: ${mostCommonMessage(breaks)}`,
     "",
     ...shown,
     ...(rest > 0 ? [`- 외 ${rest}곳`] : []),
