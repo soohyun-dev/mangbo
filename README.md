@@ -58,9 +58,6 @@ npx mangbo init                 # 연결 확인 + git push 전 순찰 훅 설치
 git push                        # 이제 push할 때마다 망보가 순찰합니다
 ```
 
-> [!NOTE]
-> npm 배포(v0.1) 전에는 소스에서 실행합니다. [시작하기 › 소스에서 실행](docs/guide/getting-started.md#소스에서-실행)을 보세요.
-
 크리티컬 경보가 있으면 push가 멈춥니다. 경미한 경보는 보여 주기만 합니다.
 급할 때는 `MANGBO_SKIP=1 git push`로 한 번 건너뛸 수 있습니다.
 
@@ -99,7 +96,7 @@ mangbo pr 42               # GitHub PR #42 순찰 (--post: PR 코멘트로 게�
 
 ## 상태
 
-**v0.1 준비 중.** 로컬 순찰, push 전 훅, PR 코멘트, 굴 지도까지 동작합니다. 다음 계획은 [로드맵](docs/PLAN.md)에 있습니다.
+**v0.1.0** — [npm](https://www.npmjs.com/package/mangbo)에 배포되었습니다. 로컬 순찰, push 전 훅, PR 코멘트, 굴 지도까지 동작합니다. 다음 계획은 [로드맵](docs/PLAN.md)에 있습니다.
 
 ## 기여
 

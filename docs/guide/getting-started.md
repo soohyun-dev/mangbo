@@ -88,7 +88,7 @@ MANGBO_SKIP=1 git push
 
 ## 소스에서 실행
 
-npm 배포(v0.1) 전에는 저장소를 받아서 실행합니다. Node.js 22.18 이상은 TypeScript를 바로 실행하므로 빌드가 필요 없습니다.
+개발 중인 최신 코드를 쓰거나 망보에 기여하려면 저장소를 받아서 실행합니다. Node.js 22.18 이상은 TypeScript를 바로 실행하므로 빌드가 필요 없습니다.
 
 ```sh
 git clone https://github.com/soohyun-dev/mangbo.git ~/mangbo
