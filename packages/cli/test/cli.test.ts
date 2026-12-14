@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseUnifiedDiff } from "../src/diff.ts";
+import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
 import { formatReport } from "../src/report.ts";
 
 describe("diff 파싱", () => {
@@ -98,5 +99,25 @@ describe("리포트", () => {
     assert.match(report, /src\/CopyButton\.tsx:12/);
     assert.match(report, /망보 근무 이상 무/);
     assert.doesNotMatch(report, /🚨/);
+  });
+});
+
+describe("push 전 훅", () => {
+  it("훅은 표시와 건너뛰기 조건, 순찰 명령을 담는다", () => {
+    const script = hookScript('"node" "main.ts" review --hook --base=origin/main');
+    assert.match(script, /^#!\/bin\/sh/);
+    assert.ok(script.includes(HOOK_MARKER));
+    assert.match(script, /MANGBO_SKIP/);
+    assert.match(script, /review --hook --base=origin\/main/);
+  });
+
+  it("다른 도구가 훅 폴더를 관리하거나 다른 훅이 있으면 덮어쓰지 않는다", () => {
+    assert.equal(planHook("/r/.git/hooks/pre-push", ".husky", undefined).action, "skip");
+    assert.equal(planHook("/r/.git/hooks/pre-push", "", "#!/bin/sh\nnpm test\n").action, "skip");
+  });
+
+  it("훅이 없거나 망보 훅이면 쓴다", () => {
+    assert.equal(planHook("/r/.git/hooks/pre-push", "", undefined).action, "write");
+    assert.equal(planHook("/r/.git/hooks/pre-push", "", hookScript("x")).action, "write");
   });
 });
