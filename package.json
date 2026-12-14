@@ -12,9 +12,11 @@
   "scripts": {
     "bench:m0": "node packages/eval/m0/run.ts",
     "build": "npm run build -w mangbo",
-    "test": "node --test packages/*/test/"
+    "test": "node --test packages/*/test/",
+    "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "esbuild": "^0.28.2"
   }
 }
