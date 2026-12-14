@@ -1,0 +1,19 @@
+{
+  "name": "mangbo",
+  "version": "0.1.0",
+  "description": "내 맥 안에서만 도는, 오탐이 가장 적은 코드리뷰 보초. A local-only, low-false-positive code reviewer for TypeScript & React, powered by Ollama.",
+  "keywords": ["code-review", "ollama", "local-llm", "typescript", "react", "nextjs", "pre-push", "static-analysis"],
+  "homepage": "https://github.com/soohyun-dev/mangbo#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/soohyun-dev/mangbo.git" },
+  "bugs": "https://github.com/soohyun-dev/mangbo/issues",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "mangbo": "dist/mangbo.js" },
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "dependencies": { "typescript": "^5.9.3" },
+  "scripts": {
+    "build": "node build.ts",
+    "prepack": "node build.ts"
+  }
+}
