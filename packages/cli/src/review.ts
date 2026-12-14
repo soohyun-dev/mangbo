@@ -28,7 +28,7 @@ export interface ReviewOptions {
   model: string;
   /** 적용할 규칙. 없으면 기본 규칙 */
   rules?: Rule[];
-  /** 굴 지도가 지킬 흐름 */
+  /** 흐름 점검이 지킬 흐름 */
   flows?: Flow[];
   /** 보고 언어. 기본 한국어 */
   language?: Language;
@@ -42,7 +42,7 @@ const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$/;
 /**
  * 바뀐 파일이 속한 프로젝트(tsconfig)마다 지금 시점의 Program을 한 번만 만든다.
  * 모노레포에서는 패키지마다 경로 별칭이 달라서, 저장소 루트의 설정 하나로는 import를 따라가지 못한다.
- * 규칙 판정과 굴 지도가 같은 Program을 같이 쓴다.
+ * 규칙 판정과 흐름 점검이 같은 Program을 같이 쓴다.
  */
 class Projects {
   readonly root: string;
@@ -86,7 +86,7 @@ function flowStart(flow: Flow): string {
 }
 
 /**
- * 굴 지도 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러, 그리고 끊긴 짝(이벤트·Context).
+ * 흐름 점검 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러, 그리고 끊긴 짝(이벤트·Context).
  * 둘 다 변경 전·후 프로젝트를 타입 검사기로 비교하므로 tsconfig가 있는 TypeScript 프로젝트에서만 본다.
  */
 function typedBreaks(projects: Projects, base: string, changed: string[], flows: Flow[], language: Language): BurrowFindings {
@@ -140,7 +140,7 @@ function projectBreaks(
 }
 
 /**
- * 굴 지도 ②: 이번에 사라진 페이지·API·public 파일을 아직 가리키는 링크.
+ * 흐름 점검 ②: 이번에 사라진 페이지·API·public 파일을 아직 가리키는 링크.
  * 지워진 파일이 있을 때만 본다.
  */
 function routeBreaks(root: string, base: string, changed: string[], language: Language): BurrowBreak[] {
@@ -161,7 +161,7 @@ function routeBreaks(root: string, base: string, changed: string[], language: La
   );
 }
 
-/** 굴 지도: 이번 변경이 다른 곳에서 끊어 놓은 연결 */
+/** 흐름 점검: 이번 변경이 다른 곳에서 끊어 놓은 연결 */
 interface BurrowFindings {
   breaks: BurrowBreak[];
   /** 경보가 아닌 안내 (예: 흐름 설정이 코드와 맞지 않음) */

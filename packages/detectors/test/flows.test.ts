@@ -44,7 +44,7 @@ const LOGIN = `import { persist } from "./persist";\nexport async function login
 const LOGIN_FLOW: Flow = { name: "로그인", steps: ["src/login.ts#login", "src/token.ts#saveToken"] };
 const BASE = { "token.ts": TOKEN, "persist.ts": PERSIST, "login.ts": LOGIN };
 
-describe("굴 지도: 적어 둔 흐름", () => {
+describe("흐름 점검: 적어 둔 흐름", () => {
   it("다른 함수를 거쳐 이어지던 흐름이 중간에서 끊기면 잡고, 원인은 바뀐 파일", () => {
     const head = { ...BASE, "persist.ts": `export function persist(token: string) { console.log(token); }` };
     const { breaks } = check(BASE, head, [LOGIN_FLOW]);

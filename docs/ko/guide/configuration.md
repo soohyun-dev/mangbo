@@ -24,7 +24,7 @@
 | [`base`](#base) | string | `main` | `mangbo review`의 비교 기준 |
 | [`plugins`](#plugins) | string[] | `[]` | 불러올 규칙 플러그인 |
 | [`disabledRules`](#disabledrules) | string[] | `[]` | 끌 기본 규칙 id |
-| [`flows`](#flows) | object[] | `[]` | 굴 지도가 지킬 흐름 |
+| [`flows`](#flows) | object[] | `[]` | 흐름 점검이 지킬 흐름 |
 
 설정 파일은 커밋해서 팀과 공유하는 것을 권장합니다.
 
@@ -81,7 +81,7 @@
 
 ## `disabledRules`
 
-끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`. 굴 지도는 끌 수 없습니다.
+끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`. 흐름 점검은 끌 수 없습니다.
 
 ```json
 { "disabledRules": ["html-injection"] }
@@ -89,5 +89,5 @@
 
 ## `flows`
 
-굴 지도가 지킬 흐름입니다. 각 흐름은 `name`과 두 개 이상의 `steps`(`"경로#export 이름"`)를 가집니다. 자세한 내용은 [굴 지도 › 적어 둔 흐름](burrow-map.md#적어-둔-흐름)에 있습니다.
+흐름 점검이 지킬 흐름입니다. 각 흐름은 `name`과 두 개 이상의 `steps`(`"경로#export 이름"`)를 가집니다. 자세한 내용은 [흐름 점검 › 적어 둔 흐름](burrow-map.md#적어-둔-흐름)에 있습니다.
 

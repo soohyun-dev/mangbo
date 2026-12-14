@@ -3,7 +3,7 @@ import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 
 /**
- * 굴 지도: 사라진 페이지를 아직 가리키는 링크.
+ * 흐름 점검: 사라진 페이지를 아직 가리키는 링크.
  * 이번 변경으로 페이지·API·public 파일이 지워지거나 옮겨졌는데, 다른 곳의 `href="/..."`,
  * `router.push("/...")`, `fetch("/api/...")`는 그대로 남은 경우다. 타입 검사로는 드러나지 않는다.
  *

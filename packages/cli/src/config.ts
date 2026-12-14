@@ -15,7 +15,7 @@ export interface MangboConfig {
   plugins: string[];
   /** 끌 기본 규칙 id */
   disabledRules: string[];
-  /** 굴 지도가 지킬 흐름: 함수 이름의 사슬 */
+  /** 흐름 점검이 지킬 흐름: 함수 이름의 사슬 */
   flows: Flow[];
   /** 보고 언어. 없으면 시스템 언어(한국어면 ko, 아니면 en) */
   language?: Language;

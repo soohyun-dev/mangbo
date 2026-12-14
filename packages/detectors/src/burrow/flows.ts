@@ -4,7 +4,7 @@ import type { Localized } from "../signal.ts";
 import { isProjectSource, type Snapshots } from "./typeBreaks.ts";
 
 /**
- * 굴 지도 3단계: 사람이 적어 둔 흐름이 이번 변경으로 끊겼는가.
+ * 흐름 점검 3단계: 사람이 적어 둔 흐름이 이번 변경으로 끊겼는가.
  *
  * 흐름은 함수 이름의 사슬이다 (예: login → saveToken → authorizedFetch). 앞 단계 함수의 본문이
  * 다음 단계에 닿으면(호출·콜백으로 넘김·JSX 렌더) 이어져 있다고 본다. 다른 함수를 거쳐도 되며,

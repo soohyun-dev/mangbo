@@ -15,7 +15,7 @@
   <a href="docs/ko/guide/getting-started.md">시작하기</a> ·
   <a href="docs/ko/guide/commands.md">명령어</a> ·
   <a href="docs/ko/guide/alarms.md">경보</a> ·
-  <a href="docs/ko/guide/burrow-map.md">굴 지도</a> ·
+  <a href="docs/ko/guide/burrow-map.md">흐름 점검</a> ·
   <a href="docs/ko/guide/how-it-works.md">동작 방식</a> ·
   <a href="docs/ko/ACCURACY.md">정확도</a>
 </p>
@@ -29,7 +29,7 @@
 $ git push
 🌅 교대 완료. 파일 1개, 변경 1줄 순찰. (5초)
 
-🐍 땅 경보 — src/lib/lotto/types.ts  (굴 지도)
+🐍 땅 경보 — src/lib/lotto/types.ts  (흐름 점검)
    이번 변경으로 파일 16개, 25곳이 깨진다: Property 'bonus' does not exist on type 'Draw'.
    · src/lib/lotto/validate.ts:41
    · src/lib/lotto/validate.ts:52
@@ -46,7 +46,7 @@ error: failed to push some refs
 
 - **🔒 로컬 전용** — 로컬 LLM([Ollama](https://ollama.com))만 사용합니다. 코드가 머신 밖으로 나가지 않고, API 비용이 들지 않습니다.
 - **🎯 저오탐 우선** — 의심 지점은 결정론으로 고르고, 구조로 확정할 수 있으면 모델에 묻지 않습니다. 모델에 물을 때는 좁은 질문 하나를 세 번 물어 만장일치일 때만 경보합니다.
-- **🕳️ 굴 지도** — 한 파일을 고쳐서 **diff 밖의 다른 곳이 깨지는** 흐름을 찾습니다. 타입, 페이지 링크, 이벤트·Context 짝을 변경 전후로 비교합니다.
+- **🕳️ 흐름 점검** — 한 파일을 고쳐서 **diff 밖의 다른 곳이 깨지는** 흐름을 찾습니다. 타입, 페이지 링크, 이벤트·Context 짝을 변경 전후로 비교합니다.
 - **⚛️ 프론트엔드 우선** — TypeScript · JavaScript · React · Next.js.
 - **🪶 가벼운 모델** — 기본 모델 `qwen3.5:9b`는 16GB 맥에서 돌아갑니다. 순찰이 끝나면 모델을 바로 내립니다.
 
@@ -72,9 +72,9 @@ git push                        # 이제 push할 때마다 망보가 순찰합�
 | 🦅 하늘 경보 | 보안 | 믿을 수 없는 값이 `dangerouslySetInnerHTML`·`innerHTML`로 들어감 |
 | 🐍 땅 경보 | 런타임 크래시 | 실패할 수 있는 Promise의 reject를 아무도 받지 않음 |
 | 🦂 잠복 경보 | 언젠가 반드시 터지는 문제 | `useEffect`에서 등록한 리스너·구독·타이머를 정리하지 않음 |
-| 🐍 굴 지도 | 이번 변경이 끊은 연결 | 타입을 바꿔 다른 파일이 깨짐 · 지운 페이지를 링크가 가리킴 · 보내는 곳이 사라진 이벤트 |
+| 🐍 흐름 점검 | 이번 변경이 끊은 연결 | 타입을 바꿔 다른 파일이 깨짐 · 지운 페이지를 링크가 가리킴 · 보내는 곳이 사라진 이벤트 |
 
-자세한 규칙과 예시는 [경보](docs/ko/guide/alarms.md)와 [굴 지도](docs/ko/guide/burrow-map.md)에 있습니다.
+자세한 규칙과 예시는 [경보](docs/ko/guide/alarms.md)와 [흐름 점검](docs/ko/guide/burrow-map.md)에 있습니다.
 
 ## 얼마나 정확한가
 
@@ -83,7 +83,7 @@ git push                        # 이제 push할 때마다 망보가 순찰합�
 | 검증 | 결과 |
 |---|---|
 | 실제 머지된 PR 24개 재현 (개인 Next.js 프로젝트 2개) | 경보 2개, **둘 다 진짜 버그**, 오탐 0 |
-| 굴 지도 — 같은 PR 24개 | **오탐 0** |
+| 흐름 점검 — 같은 PR 24개 | **오탐 0** |
 | 보지 않은 오픈소스 스캔 (excalidraw 557파일) | 의심 지점 54개 중 47개를 모델 없이 정리, 경보 6개 |
 
 측정 방법과 한계는 [정확도](docs/ko/ACCURACY.md)에, 모든 결과와 실패한 시도는 [측정 기록](docs/M0-RESULTS.md)에 남겨 둡니다.
@@ -101,7 +101,7 @@ mangbo pr 42               # GitHub PR #42 순찰 (--post: PR 코멘트로 게�
 
 ## 상태
 
-**v0.2** — [npm](https://www.npmjs.com/package/mangbo)에 배포되었습니다. 로컬 순찰, push 전 훅, PR 코멘트, 규칙 플러그인, 굴 지도까지 동작합니다. 다음 계획은 [로드맵](docs/PLAN.md)에 있습니다.
+**v0.2** — [npm](https://www.npmjs.com/package/mangbo)에 배포되었습니다. 로컬 순찰, push 전 훅, PR 코멘트, 규칙 플러그인, 흐름 점검까지 동작합니다. 다음 계획은 [로드맵](docs/PLAN.md)에 있습니다.
 
 ## 기여
 

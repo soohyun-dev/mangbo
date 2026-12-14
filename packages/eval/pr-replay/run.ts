@@ -93,7 +93,7 @@ async function main(): Promise<void> {
     const breaks = summary.burrowBreaks;
     results.push({ title: pr.title, head: pr.head.slice(0, 7), files: summary.fileCount, sites: summary.siteCount, alarms, breaks });
     console.log(
-      `## ${pr.title} — 파일 ${summary.fileCount} · 지점 ${summary.siteCount} · 경보 ${alarms.length} · 굴 지도 ${breaks.length}`,
+      `## ${pr.title} — 파일 ${summary.fileCount} · 지점 ${summary.siteCount} · 경보 ${alarms.length} · 흐름 점검 ${breaks.length}`,
     );
     for (const item of breaks) console.log(`  🕳️ ${item.file}:${item.line} ← ${item.cause}: ${item.message}`);
     for (const alarm of alarms) {

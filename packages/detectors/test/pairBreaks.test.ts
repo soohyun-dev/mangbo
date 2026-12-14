@@ -50,7 +50,7 @@ const EVENTS = `export const SAVED = "tickets:saved";`;
 const LISTENER = `import { SAVED } from "./events";\nwindow.addEventListener(SAVED, () => {});`;
 const SENDER = `import { SAVED } from "./events";\nexport function save() { window.dispatchEvent(new Event(SAVED)); }`;
 
-describe("굴 지도: 끊긴 이벤트 짝", () => {
+describe("흐름 점검: 끊긴 이벤트 짝", () => {
   it("보내는 곳이 모두 사라지면 남은 리스너를 잡는다 (상수로 된 이름도)", () => {
     const base = { "events.ts": EVENTS, "listen.ts": LISTENER, "save.ts": SENDER };
     const head = { "events.ts": EVENTS, "listen.ts": LISTENER, "save.ts": "export function save() {}" };
@@ -83,7 +83,7 @@ const READER = `import { useContext } from "react";\nimport { ThemeContext } fro
 const LAYOUT = `import { ThemeProvider } from "../ThemeProvider";\nimport { Button } from "../Button";\nexport default function Layout() { return <ThemeProvider><Button /></ThemeProvider>; }`;
 const BARE_LAYOUT = `import { Button } from "../Button";\nexport default function Layout() { return <Button />; }`;
 
-describe("굴 지도: 끊긴 Context 짝", () => {
+describe("흐름 점검: 끊긴 Context 짝", () => {
   const base = { "context.ts": CONTEXT, "ThemeProvider.tsx": PROVIDER, "Button.tsx": READER, "app/layout.tsx": LAYOUT };
 
   it("진입점에서 Provider가 빠졌는데 읽는 곳이 남으면 잡는다 (감싼 컴포넌트를 따라감)", () => {

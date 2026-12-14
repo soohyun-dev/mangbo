@@ -2,7 +2,7 @@ import ts from "typescript";
 import { projectProgram } from "../program.ts";
 
 /**
- * 굴 지도 1단계: 이번 변경이 diff 밖의 파일을 깨뜨렸는가.
+ * 흐름 점검 1단계: 이번 변경이 diff 밖의 파일을 깨뜨렸는가.
  *
  * 변경 전(기준)과 후의 프로젝트를 각각 타입 검사해, 이번에 바뀌지 않은 파일에 새로 생긴 타입 에러를 찾는다.
  * "A를 고쳤더니 A를 쓰는 B가 깨졌다"를 LLM 없이 컴파일러로 확정한다.
@@ -127,7 +127,7 @@ function errorsIn(program: ts.Program, files: string[]): ts.Diagnostic[] {
   });
 }
 
-/** 변경 전(기준)과 후의 프로젝트. 굴 지도 검사들이 함께 쓴다 */
+/** 변경 전(기준)과 후의 프로젝트. 흐름 점검 검사들이 함께 쓴다 */
 export interface Snapshots {
   head: ts.Program;
   base: ts.Program;

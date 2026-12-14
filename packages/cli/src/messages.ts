@@ -53,7 +53,7 @@ const ko: Messages = {
   alarmLabel: { sky: "하늘 경보", ground: "땅 경보", latent: "잠복 경보" },
   decidedByStructure: "구조 확인",
   votes: (count) => `${count}표 일치`,
-  burrowMap: "굴 지도",
+  burrowMap: "흐름 점검",
 
   patrol: (files, lines) => `🌅 교대 완료. 파일 ${files}개, 변경 ${lines}줄 순찰.`,
   seconds: (seconds) => `(${seconds}초)`,

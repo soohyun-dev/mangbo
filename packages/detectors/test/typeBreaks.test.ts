@@ -18,7 +18,7 @@ function project(head: Record<string, string>) {
   return dir;
 }
 
-describe("굴 지도: diff 밖에서 새로 깨진 파일", () => {
+describe("흐름 점검: diff 밖에서 새로 깨진 파일", () => {
   const dirs: string[] = [];
   after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
@@ -98,7 +98,7 @@ describe("굴 지도: diff 밖에서 새로 깨진 파일", () => {
     assert.deepEqual(result, []);
   });
 
-  it("바뀐 파일 자체의 에러는 굴 지도 대상이 아니다 (편집기가 이미 보여 준다)", () => {
+  it("바뀐 파일 자체의 에러는 흐름 점검 대상이 아니다 (편집기가 이미 보여 준다)", () => {
     const result = breaks(
       { "src/draws.ts": "export const count: string = 1;\n" },
       { "src/draws.ts": "export const count = 1;\n" },
