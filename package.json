@@ -11,6 +11,10 @@
   "license": "MIT",
   "scripts": {
     "bench:m0": "node packages/eval/m0/run.ts",
+    "build": "npm run build -w mangbo",
     "test": "node --test packages/*/test/"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

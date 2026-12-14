@@ -51,11 +51,24 @@ async function runReview(args: string[]): Promise<number> {
   }
 }
 
-/** 훅이 부를 순찰 명령: 지금 실행 중인 망보를 그대로 가리킨다 (npm 배포 전) */
+/** npm 패키지로 빌드할 때 채워진다. 소스에서 실행하면 비어 있다 */
+const VERSION = process.env.MANGBO_VERSION;
+
+/** npx가 임시로 받아 둔 망보인가: 이 경로는 캐시 정리로 사라질 수 있다 */
+function isTemporaryInstall(entry: string): boolean {
+  return entry.includes("/_npx/");
+}
+
+/**
+ * 훅이 부를 순찰 명령.
+ * npx로 실행했다면 같은 버전을 npx로 부르고, 설치된 망보(소스·전역·프로젝트 의존성)라면 그 파일을 그대로 가리킨다.
+ */
 function hookReviewCommand(base: string, model: string): string {
   const entry = fileURLToPath(import.meta.url);
   const modelFlag = model === DEFAULT_MODEL ? "" : ` --model=${model}`;
-  return `"${process.execPath}" "${entry}" review --hook --base=${base}${modelFlag}`;
+  const args = `review --hook --base=${base}${modelFlag}`;
+  if (VERSION && isTemporaryInstall(entry)) return `npx --yes mangbo@${VERSION} ${args}`;
+  return `"${process.execPath}" "${entry}" ${args}`;
 }
 
 async function checkModel(model: string): Promise<boolean> {
@@ -134,6 +147,10 @@ async function runPullRequest(args: string[]): Promise<number> {
 async function main(): Promise<number> {
   const [command, ...args] = process.argv.slice(2);
   if (command === "review") return runReview(args);
+  if (command === "--version" || command === "-v") {
+    console.log(VERSION ?? "source");
+    return 0;
+  }
   if (command === "init") return runInit(args);
   if (command === "pr") return runPullRequest(args);
   console.log(USAGE);

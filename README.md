@@ -48,7 +48,7 @@ error: failed to push some refs
 
 ## 빠른 시작
 
-필요한 것: **Node.js 22.18+**, **Git**, **[Ollama](https://ollama.com)**
+필요한 것: **Node.js 20+**, **Git**, **[Ollama](https://ollama.com)**
 
 ```sh
 ollama pull qwen3.5:9b          # 모델 받기 (한 번만)
