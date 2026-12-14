@@ -6,7 +6,7 @@
 
 | | 버전 | 확인 |
 |---|---|---|
-| Node.js | 22.18 이상 | `node -v` |
+| Node.js | 20 이상 (소스에서 실행하면 22.18 이상) | `node -v` |
 | Git | 아무 최신 버전 | `git --version` |
 | Ollama | 0.22 이상 | `ollama -v` |
 | 메모리 | 16GB 권장 | 기본 모델이 실행 중 약 8GB를 씁니다 |
@@ -98,7 +98,7 @@ cd your-project
 node ~/mangbo/packages/cli/src/main.ts init
 ```
 
-`init`이 설치하는 훅은 지금 실행한 망보 경로를 그대로 가리킵니다.
+`init`이 설치하는 훅은 지금 실행한 망보 경로를 그대로 가리킵니다. `npx mangbo init`으로 설치했다면 훅은 같은 버전을 `npx mangbo@<버전>`으로 부릅니다(npx 캐시가 지워져도 동작).
 
 ## 제거
 
