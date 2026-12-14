@@ -9,9 +9,17 @@ export interface MangboConfig {
   model?: string;
   /** 비교 기준 브랜치 */
   base?: string;
+  /** 불러올 규칙 플러그인: 저장소 기준 경로("./mangbo/rules.js") 또는 설치된 패키지 이름 */
+  plugins: string[];
+  /** 끌 기본 규칙 id */
+  disabledRules: string[];
 }
 
-const DEFAULT_CONFIG: MangboConfig = { persona: true };
+const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [] };
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
 
 export function configPath(repoRoot: string): string {
   return join(repoRoot, ".mangbo", "config.json");
@@ -25,5 +33,7 @@ export function readConfig(repoRoot: string): MangboConfig {
     persona: raw.persona ?? DEFAULT_CONFIG.persona,
     model: typeof raw.model === "string" ? raw.model : undefined,
     base: typeof raw.base === "string" ? raw.base : undefined,
+    plugins: stringList(raw.plugins),
+    disabledRules: stringList(raw.disabledRules),
   };
 }

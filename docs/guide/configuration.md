@@ -6,7 +6,9 @@
 {
   "persona": true,
   "model": "qwen3.5:9b",
-  "base": "main"
+  "base": "main",
+  "plugins": ["./mangbo/rules.mjs"],
+  "disabledRules": []
 }
 ```
 
@@ -17,6 +19,8 @@
 | [`persona`](#persona) | boolean | `true` | 망보 말투로 보고할지 |
 | [`model`](#model) | string | `qwen3.5:9b` | Ollama 모델 이름 |
 | [`base`](#base) | string | `main` | `mangbo review`의 비교 기준 |
+| [`plugins`](#plugins) | string[] | `[]` | 불러올 규칙 플러그인 |
+| [`disabledRules`](#disabledrules) | string[] | `[]` | 끌 기본 규칙 id |
 
 설정 파일은 커밋해서 팀과 공유하는 것을 권장합니다.
 
@@ -62,3 +66,16 @@
 `mangbo review`가 비교할 브랜치나 커밋입니다. 기준과 지금 사이의 공통 조상(merge-base)부터 바뀐 것을 봅니다.
 
 `mangbo init`이 설치한 훅은 설치 시점의 `origin/HEAD`(보통 `origin/main`)를 기준으로 훅 명령에 직접 기록하므로, 이 값보다 우선합니다.
+
+## `plugins`
+
+팀이 직접 만든 규칙을 불러옵니다. 저장소 기준 경로(`"./mangbo/rules.mjs"`)나 저장소에 설치된 패키지 이름을 적습니다. 만드는 방법은 [규칙 만들기](writing-rules.md)에 있습니다.
+
+## `disabledRules`
+
+끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`. 굴 지도는 끌 수 없습니다.
+
+```json
+{ "disabledRules": ["html-injection"] }
+```
+

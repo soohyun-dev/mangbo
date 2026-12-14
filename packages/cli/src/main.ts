@@ -8,10 +8,12 @@
  */
 import { fileURLToPath } from "node:url";
 import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
+import type { Rule } from "../../detectors/src/index.ts";
 import { repositoryRoot } from "./diff.ts";
-import { readConfig } from "./config.ts";
+import { type MangboConfig, readConfig } from "./config.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
+import { activeRules, loadPluginRules, PluginError } from "./plugins.ts";
 import { checkoutPullRequest, postReport, pullRequestInfo } from "./pullRequest.ts";
 import { blocksPush, formatReport } from "./report.ts";
 import { review } from "./review.ts";
@@ -28,13 +30,25 @@ function flag(args: string[], name: string): string | undefined {
   return args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
+/** 설정대로 규칙을 고른다. 플러그인을 불러오지 못하면 경고하고 기본 규칙으로 순찰한다 */
+async function rulesFor(repoRoot: string, config: MangboConfig): Promise<Rule[] | undefined> {
+  try {
+    return activeRules(await loadPluginRules(repoRoot, config.plugins), config.disabledRules);
+  } catch (error) {
+    if (!(error instanceof PluginError)) throw error;
+    console.log(`⚠️  규칙 플러그인: ${error.message}. 기본 규칙으로 순찰한다.`);
+    return undefined;
+  }
+}
+
 async function runReview(args: string[]): Promise<number> {
   const repoRoot = repositoryRoot(process.cwd());
   const config = readConfig(repoRoot);
   const model = flag(args, "model") ?? config.model ?? DEFAULT_MODEL;
   const fromHook = args.includes("--hook");
   try {
-    const summary = await review({ cwd: repoRoot, base: flag(args, "base") ?? config.base ?? DEFAULT_BASE, model });
+    const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
+    const summary = await review({ cwd: repoRoot, base, model, rules: await rulesFor(repoRoot, config) });
     const blocked = blocksPush(summary);
     // 무경보 연속 기록은 실제 push 전 순찰만 센다
     const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
@@ -125,7 +139,8 @@ async function runPullRequest(args: string[]): Promise<number> {
   const pr = pullRequestInfo(number, repoRoot);
   const checkout = checkoutPullRequest(pr, repoRoot);
   try {
-    const summary = await review({ cwd: checkout.dir, base: checkout.base, model });
+    const rules = await rulesFor(checkout.dir, readConfig(checkout.dir));
+    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules });
     const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit));
     if (!args.includes("--post")) {
       console.log(body);

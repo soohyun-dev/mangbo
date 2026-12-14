@@ -25,7 +25,7 @@ export function blobLink(repositoryUrl: string, commit: string): LocationLink {
 export const plainLocation: LocationLink = (file, line) => `\`${file}:${line}\``;
 
 function alarmBlock(alarm: FileAlarm, link: LocationLink): string {
-  const { icon, label } = alarmLabel(alarm.assessment.site.ruleId);
+  const { icon, label } = alarmLabel(alarm.assessment.alarm);
   return `**${icon} ${label}** — ${link(alarm.file, alarm.assessment.site.startLine)} · ${decisionBasis(alarm)}\n> ${alarm.assessment.failureScenario}`;
 }
 

@@ -66,6 +66,7 @@ describe("리포트", () => {
           file: "src/useDraws.ts",
           assessment: {
             site: { ruleId: "unhandled-promise", startLine: 12, endLine: 12, question: "" },
+            alarm: "ground",
             confirmed: true,
             votesCast: 3,
             failureScenario: "로딩이 실패하면 화면이 계속 로딩 상태로 남는다.",
@@ -94,6 +95,7 @@ describe("리포트", () => {
           file: "src/CopyButton.tsx",
           assessment: {
             site: { ruleId: "unhandled-promise", startLine: 12, endLine: 12, question: "" },
+            alarm: "ground",
             confirmed: true,
             votesCast: 3,
             failureScenario: "복사가 실패하면 피드백이 없다.",
@@ -178,6 +180,7 @@ describe("PR 코멘트", () => {
     file,
     assessment: {
       site: { ruleId: "unhandled-promise", startLine: 12, endLine: 12, question: "" },
+      alarm: "ground",
       confirmed: true,
       votesCast: 3,
       failureScenario: "실패하면 로딩 상태에 멈춘다.",
@@ -239,10 +242,19 @@ describe("설정과 연속 기록", () => {
 
   it("설정 파일이 없으면 기본값, 있으면 읽는다", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-config-")));
-    assert.deepEqual(readConfig(dir), { persona: true });
+    assert.deepEqual(readConfig(dir), { persona: true, plugins: [], disabledRules: [] });
     mkdirSync(join(dir, ".mangbo"));
-    writeFileSync(join(dir, ".mangbo", "config.json"), JSON.stringify({ persona: false, model: "qwen3:14b" }));
-    assert.deepEqual(readConfig(dir), { persona: false, model: "qwen3:14b", base: undefined });
+    writeFileSync(
+      join(dir, ".mangbo", "config.json"),
+      JSON.stringify({ persona: false, model: "qwen3:14b", plugins: ["./rules.mjs"], disabledRules: ["html-injection", 3] }),
+    );
+    assert.deepEqual(readConfig(dir), {
+      persona: false,
+      model: "qwen3:14b",
+      base: undefined,
+      plugins: ["./rules.mjs"],
+      disabledRules: ["html-injection"],
+    });
     rmSync(dir, { recursive: true, force: true });
   });
 });

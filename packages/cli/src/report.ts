@@ -1,4 +1,5 @@
 import type { SiteAssessment } from "../../core/src/assess.ts";
+import type { AlarmKind } from "../../detectors/src/index.ts";
 
 export interface FileAlarm {
   file: string;
@@ -33,14 +34,14 @@ export interface ReviewSummary {
 }
 
 /** 🦅 보안·유출 / 🐍 크래시·손상 / 🦂 잠복 */
-const RULE_ALARMS: Record<string, { icon: string; label: string }> = {
-  "html-injection": { icon: "🦅", label: "하늘 경보" },
-  "unhandled-promise": { icon: "🐍", label: "땅 경보" },
-  "effect-cleanup": { icon: "🦂", label: "잠복 경보" },
+const ALARM_LABELS: Record<AlarmKind, { icon: string; label: string }> = {
+  sky: { icon: "🦅", label: "하늘 경보" },
+  ground: { icon: "🐍", label: "땅 경보" },
+  latent: { icon: "🦂", label: "잠복 경보" },
 };
 
-export function alarmLabel(ruleId: string): { icon: string; label: string } {
-  return RULE_ALARMS[ruleId] ?? { icon: "🐍", label: "땅 경보" };
+export function alarmLabel(alarm: AlarmKind): { icon: string; label: string } {
+  return ALARM_LABELS[alarm];
 }
 
 /** 판정 근거: 구조로 확정했는지, 모델 투표로 확정했는지 */
@@ -51,7 +52,7 @@ export function decisionBasis(alarm: FileAlarm): string {
 
 function formatAlarm(alarm: FileAlarm): string {
   const { file, assessment } = alarm;
-  const { icon, label } = alarmLabel(assessment.site.ruleId);
+  const { icon, label } = alarmLabel(assessment.alarm);
   const how = decisionBasis(alarm);
   return [`${icon} ${label} — ${file}:${assessment.site.startLine}  (${how})`, `   ${assessment.failureScenario}`].join(
     "\n",
