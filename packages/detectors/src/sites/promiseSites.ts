@@ -81,29 +81,48 @@ rejection, or the UI never leaves its loading/pending state)?`,
   };
 }
 
+/** 실패가 처리되지 않을 수 있는 promise 식과, 지점 질문에 쓸 설명 */
+export interface PromiseSiteTarget {
+  /** 질문에 보여 줄 노드 */
+  node: ts.Node;
+  /** reject 여부를 따질 promise 식 */
+  promise: ts.Expression;
+  description: string;
+}
+
 /**
- * promise의 실패가 처리되지 않을 수 있는 지점.
+ * promise의 실패가 처리되지 않을 수 있는 곳.
  * - 결과를 버리는 then 체인 (catch·두 번째 인자 없음)
  * - void로 버리는 호출
  * - 이벤트 핸들러로 넘긴 async 함수 안의 try 밖 await
  */
-export function findPromiseSites(sourceFile: ts.SourceFile): Site[] {
-  const sites: Site[] = [];
+export function findPromiseSiteTargets(sourceFile: ts.SourceFile): PromiseSiteTarget[] {
+  const targets: PromiseSiteTarget[] = [];
 
   visitDescendants(sourceFile, (node) => {
     if (ts.isCallExpression(node) && isOutermostCall(node) && isUnhandledThenChain(node) && isDiscarded(node)) {
-      sites.push(promiseSite(sourceFile, node, "the result of this promise chain is discarded."));
+      targets.push({ node, promise: node, description: "the result of this promise chain is discarded." });
     }
     if (ts.isVoidExpression(node) && ts.isCallExpression(node.expression)) {
-      sites.push(promiseSite(sourceFile, node, "`void` discards the returned promise."));
+      targets.push({ node, promise: node.expression, description: "`void` discards the returned promise." });
     }
     if (ts.isJsxExpression(node) && node.expression && isEventHandlerValue(node.expression)) {
       const unguarded = unguardedAwaitInHandler(sourceFile, node.expression);
       if (unguarded) {
-        sites.push(promiseSite(sourceFile, unguarded, "this await is in an event handler, outside any try/catch."));
+        targets.push({
+          node: unguarded,
+          promise: unguarded.expression,
+          description: "this await is in an event handler, outside any try/catch.",
+        });
       }
     }
   });
 
-  return sites;
+  return targets;
+}
+
+export function findPromiseSites(sourceFile: ts.SourceFile): Site[] {
+  return findPromiseSiteTargets(sourceFile).map((target) =>
+    promiseSite(sourceFile, target.node, target.description),
+  );
 }

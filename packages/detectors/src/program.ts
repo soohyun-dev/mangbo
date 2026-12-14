@@ -28,3 +28,24 @@ export function typedSnippet(code: string, fileName = "snippet.tsx"): TypedSourc
   if (!sourceFile) throw new Error(`분석할 파일을 만들지 못했습니다: ${fileName}`);
   return { sourceFile, checker: program.getTypeChecker() };
 }
+
+const PROJECT_FALLBACK_OPTIONS: ts.CompilerOptions = {
+  ...SNIPPET_OPTIONS,
+  allowJs: true,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
+  types: [],
+};
+
+/**
+ * 폴더가 속한 프로젝트의 Program: 가장 가까운 tsconfig.json의 설정(경로 별칭 포함)으로 만든다.
+ * tsconfig가 없으면 주어진 파일들만으로 만든다. 다른 파일의 정의를 따라가는 데 쓴다.
+ */
+export function projectProgram(dir: string, files: string[]): ts.Program {
+  const configPath = ts.findConfigFile(dir, ts.sys.fileExists);
+  if (!configPath) return ts.createProgram(files, PROJECT_FALLBACK_OPTIONS);
+
+  const config = ts.readConfigFile(configPath, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, configPath.replace(/[/\\][^/\\]+$/, ""));
+  const options = { ...parsed.options, noEmit: true, skipLibCheck: true };
+  return ts.createProgram([...new Set([...parsed.fileNames, ...files])], options);
+}
