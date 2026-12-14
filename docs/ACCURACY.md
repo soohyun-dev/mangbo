@@ -1,88 +1,90 @@
-# 정확도
+# Accuracy
 
-망보의 목표는 **틀리게 울지 않는 것**입니다. 이 문서는 그 목표를 어떻게 재는지, 지금 어디까지 왔는지, 무엇을 아직 모르는지를 공개합니다.
+<sub>**English** · [한국어](ko/ACCURACY.md)</sub>
 
-모든 수치는 기본 설정(`qwen3.5:9b`, 3표 만장일치, 탐지기 켬)과 M2 Pro 16GB 맥에서 측정했습니다. 측정 과정과 실패한 시도는 [측정 기록](M0-RESULTS.md)에 날짜순으로 남아 있습니다.
+Mangbo's goal is **never to cry wolf**. This page explains how we measure that, where we stand, and what we don't know yet.
 
-## 요약
+All numbers use the default setup (`qwen3.5:9b`, unanimous 3 votes, detectors on) on an M2 Pro Mac with 16 GB. The full process, including failed experiments, is logged by date in the [measurement log](M0-RESULTS.md) (Korean).
 
-| 지표 | 결과 | 방법 |
+## Summary
+
+| Metric | Result | Method |
 |---|---|---|
-| 실제 PR의 오탐 | **PR 24개에서 0건** | 머지된 PR을 머지 직전으로 되돌려 순찰 |
-| 실제 PR의 경보 | 2건, **둘 다 진짜 버그** | 경보를 직접 열어 분류 |
-| 굴 지도 오탐 | **PR 24개에서 0건** | 같은 재현 |
-| 보지 않은 오픈소스 | excalidraw 지점 54개 중 47개를 모델 없이 처리, 경보 6건 (진짜 0, 애매 2, 오탐 4) | 규칙을 만들 때 보지 않은 코드 스캔 |
+| False positives on real PRs | **0 across 24 PRs** | replay merged PRs as they were just before merging |
+| Alarms on real PRs | 2, **both real bugs** | every alarm opened and classified by hand |
+| Burrow Map false positives | **0 across 24 PRs** | same replay |
+| Unseen open source | excalidraw: 47 of 54 spots settled without the model, 6 alarms (0 real, 2 debatable, 4 false) | scan code the rules were never tuned on |
 
-## 어떻게 재나
+## How we measure
 
-망보는 **직접 만든 예제로 잰 수치를 정확도로 내세우지 않습니다.** 예제는 규칙을 만든 사람이 쓰기 때문에, 규칙이 잘 맞는 모양으로 치우칩니다. 실제로 예제에서 오탐 0이던 설정이 처음 보는 Mantine 코드에서 지점의 22%를 오탐했습니다.
+We **don't advertise numbers from hand-written examples.** Examples are written by the person who wrote the rules, so they lean toward shapes the rules handle well. In fact, a setup with zero false positives on our examples flagged 22% of the suspicious spots in Mantine, a codebase it had never seen.
 
-그래서 세 가지를 봅니다.
+So we look at three things.
 
-### 1. PR 재현: 실제로 쓸 때의 부담
+### 1. PR replay: the cost of everyday use
 
-머지된 PR을 하나씩 머지 직전 상태로 되돌리고, 그 PR의 기준 브랜치와 비교해 `mangbo review`를 돌립니다. 사람이 push할 때 보는 것과 같은 범위(이번에 바뀐 줄)입니다.
+Each merged PR is rolled back to its state just before merging and patrolled with `mangbo review` against its base branch, the same scope a person sees when pushing (the lines this change touched).
 
-| 저장소 | PR | 의심 지점이 있던 PR | 경보 | 진짜 | 오탐 |
+| Repository | PRs | PRs with suspicious spots | Alarms | Real | False |
 |---|---|---|---|---|---|
-| 개인 Next.js 프로젝트 A | 4 | 1 | 1 (크리티컬) | 1 | 0 |
-| 개인 Next.js 프로젝트 B | 20 | 7 | 1 (경미) | 1 | 0 |
-| **합계** | **24** | 8 | **2** | **2** | **0** |
+| Personal Next.js project A | 4 | 1 | 1 (critical) | 1 | 0 |
+| Personal Next.js project B | 20 | 7 | 1 (minor) | 1 | 0 |
+| **Total** | **24** | 8 | **2** | **2** | **0** |
 
-- 크리티컬: 동적 `import()`가 실패하면 화면이 로딩 상태에 멈춤. **버그가 생긴 그 PR에서 잡았습니다.**
-- 경미: 클립보드 복사가 실패하면 피드백이 없음.
+- Critical: when a dynamic `import()` fails, the screen stays in its loading state. **Caught in the very PR that introduced it.**
+- Minor: a failed clipboard copy gives the user no feedback.
 
-### 2. 보지 않은 코드 스캔: 오탐 부담
+### 2. Scanning unseen code: the false-positive burden
 
-규칙을 만들 때 보지 않은 성숙한 오픈소스 전체를 순찰합니다. 성숙한 코드는 대부분 정상이므로, 경보는 대부분 오탐 후보입니다. 경보는 모두 직접 열어 **진짜 / 애매 / 오탐**으로 분류합니다.
+We patrol entire mature open-source codebases that the rules were never tuned on. Mature code is mostly healthy, so nearly every alarm is a false-positive candidate. Every alarm is opened by hand and classified as **real / debatable / false**.
 
-| 코드베이스 | 파일 | 의심 지점 | 모델 없이 끝남 | 경보 | 진짜 | 애매 | 오탐 |
+| Codebase | Files | Suspicious spots | Settled without model | Alarms | Real | Debatable | False |
 |---|---|---|---|---|---|---|---|
 | excalidraw | 557 | 54 | 47 | 6 | 0 | 2 | 4 |
 | chakra-ui | 743 | 3 | 1 | 0 | 0 | 0 | 0 |
 
-남은 오탐 4건의 원인은 알고 있습니다. 2건은 받아 둔 소스에 의존성이 없어 타입이 `any`로 읽힌 경우이고, 2건은 직접 생성한 SVG를 HTML로 넣는 코드입니다. 그중 1건은 이후 [DOM 직렬화 규칙](guide/alarms.md#html-injection)으로 해결했습니다.
+We know the causes of the remaining four false positives. Two come from types read as `any` because the downloaded sources had no dependencies installed. Two come from code that writes self-generated SVG into HTML, and one of those has since been fixed by the [DOM serialization rule](guide/alarms.md#html-injection).
 
-### 3. 일부러 끊어 보기: 굴 지도
+### 3. Breaking things on purpose: the Burrow Map
 
-개인 프로젝트의 임시 복제본에서 실제로 있을 법한 변경을 해 보고, 굴 지도가 끊긴 곳을 모두 찾는지 확인합니다.
+In a scratch clone of a personal project, we make realistic changes and check that the Burrow Map finds every broken connection.
 
-| 변경 | 결과 | 시간 |
+| Change | Result | Time |
 |---|---|---|
-| 타입 필드 이름 1줄 변경 | diff 밖 26개 파일, 37곳 | 4.7초 |
-| 페이지 하나 삭제 | 그 주소를 가리키던 링크 6곳 | 2.4초 |
-| `dispatchEvent` 1줄 삭제 | 더 이상 불리지 않는 리스너 1곳 | 3.8초 |
+| Rename one type field (1 line) | 37 places in 26 files outside the diff | 4.7s |
+| Delete one page | 6 links that pointed to it | 2.4s |
+| Remove one `dispatchEvent` line | 1 listener that will never run | 3.8s |
 
-## 모델 비교
+## Model comparison
 
-같은 판정 과정에 모델만 바꿨을 때입니다 (규칙별 버그 4 + 헷갈리는 정상 코드 4, 24케이스, 탐지기 없이 3회 평균).
+The same pipeline with only the model swapped (4 bugs + 4 tricky healthy cases per rule, 24 cases, detectors off, average of 3 runs).
 
-| 모델 | 메모리 | 회차당 오탐 | 재현율 | 케이스당 |
+| Model | Memory | False positives per run | Recall | Per case |
 |---|---|---|---|---|
-| **qwen3.5:9b** | 약 8GB | **1.3** | 89% | 8.0초 |
-| qwen2.5-coder:14b | 약 10GB | 2.7 | 86% | 8.3초 |
-| qwen3:14b | 약 10GB | 5.7 | 100% | 7.9초 |
+| **qwen3.5:9b** | ~8 GB | **1.3** | 89% | 8.0s |
+| qwen2.5-coder:14b | ~10 GB | 2.7 | 86% | 8.3s |
+| qwen3:14b | ~10 GB | 5.7 | 100% | 7.9s |
 
-큰 모델은 더 많이 잡지만 더 많이 틀리게 웁니다. 망보는 오탐이 가장 적은 모델을 기본값으로 씁니다.
+Bigger models catch more and cry wolf more. Mangbo defaults to the model with the fewest false positives.
 
-## 아직 모르는 것
+## What we don't know yet
 
-- **표본이 작습니다.** PR 재현은 개인 프로젝트 2개의 24개 PR이고, 그중 16개에는 의심 지점이 없었습니다. 더 많은 저장소로 재는 것이 다음 과제입니다.
-- **재현율(놓치는 비율)은 실제 코드에서 재지 못했습니다.** PR 재현은 "틀리게 울었나"는 보여 주지만 "놓쳤나"는 보여 주지 못합니다. 실제 버그 수정 커밋 5개로 잰 결과, 3개 중 2개를 놓쳤습니다 (1개는 규칙 범위 밖, 1개는 모델이 놓침).
-- **판정은 실행마다 조금 다릅니다.** 모델 샘플링 때문입니다. 3표 만장일치로 흔들림을 줄였지만 0은 아닙니다.
-- **규칙이 3개뿐입니다.** 망보는 넓게 잡기보다 좁게 정확히 잡는 쪽을 택했습니다.
+- **The sample is small.** The PR replay covers 24 PRs from two personal projects, and 16 of them had no suspicious spots at all. Measuring on more repositories is next.
+- **Recall on real code is not measured.** PR replay shows whether Mangbo cried wolf, not whether it missed something. On 5 real bug-fix commits, it missed 2 of 3 (one outside the rules' scope, one missed by the model).
+- **Verdicts vary a little between runs** because the model samples. Unanimous voting reduces this, but not to zero.
+- **There are only three rules.** Mangbo chose to be narrow and right rather than broad.
 
-## 직접 재 보기
+## Measure it yourself
 
 ```sh
-# 보지 않은 코드 스캔
-node packages/eval/scan/run.ts <소스 폴더> [모델] --out=scan.json
+# scan unseen code
+node packages/eval/scan/run.ts <source folder> [model] --out=scan.json
 
-# PR 재현: <저장소>는 건드리지 않고 <작업 폴더>에 복제해서 잽니다
-node packages/eval/pr-replay/run.ts <저장소> <작업 폴더> --prs=20
+# PR replay: <repository> is left untouched, a clone in <work folder> is used
+node packages/eval/pr-replay/run.ts <repository> <work folder> --prs=20
 
-# 판정 벤치마크 (24케이스)
+# verdict benchmark (24 cases)
 node packages/eval/m0/run.ts qwen3.5:9b --runs=3
 ```
 
-다른 저장소에서 잰 결과, 특히 **오탐**을 [이슈](https://github.com/soohyun-dev/mangbo/issues)로 알려 주시면 이 문서에 반영합니다.
+If you measure Mangbo on another repository, please share the results, **especially the false positives**, in an [issue](https://github.com/soohyun-dev/mangbo/issues). We'll add them here.

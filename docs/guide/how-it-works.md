@@ -1,80 +1,82 @@
-# 동작 방식
+# How it works
 
-작은 로컬 모델은 "이 코드 리뷰해 줘"라고 물으면 그럴듯한 지적을 쏟아냅니다. 대부분 틀립니다.
-망보는 모델에게 **코드 전체를 맡기지 않습니다.** 무엇을 물을지는 코드 구조로 정하고, 구조로 답할 수 있으면 아예 묻지 않습니다.
+<sub>**English** · [한국어](../ko/guide/how-it-works.md)</sub>
+
+Ask a small local model to "review this code" and it will happily produce a stream of plausible comments. Most of them are wrong.
+Mangbo **never hands the whole code to the model.** The code structure decides what to ask, and when the structure can answer, the model is not asked at all.
 
 ```
- 변경된 줄
+ changed lines
     │
     ▼
-① 의심 지점 고르기 ──────── 결정론 (TypeScript AST)
+① pick suspicious spots ──── deterministic (TypeScript AST)
     │
     ▼
-② 구조로 판정하기 ───────── 안전 확정 → 끝
-    │                     경보 확정 → ④
-    │ 모르겠음
+② decide by structure ────── proven safe → done
+    │                       proven broken → ④
+    │ unsure
     ▼
-③ 좁은 질문 3번 ─────────── 한 번이라도 "안전" → 끝
-    │ 3번 모두 "실패"
+③ one narrow question ×3 ─── any "safe" answer → done
+    │ "fails" all 3 times
     ▼
-④ 한국어로 설명 → 보고
+④ explain → report
 
- (따로) 굴 지도: 변경 전·후 프로젝트 비교 ── 컴파일러로 확정
+ (separately) Burrow Map: compare the project before and after ── confirmed by the compiler
 ```
 
-## ① 의심 지점 고르기
+## ① Pick suspicious spots
 
-바뀐 줄에 걸친 코드 가운데 규칙이 볼 **지점**만 고릅니다. 예를 들어 `then` 체인, `useEffect` 본문, `innerHTML` 대입입니다.
-지점이 없으면 모델을 부르지 않고 끝납니다. 실제 PR의 대부분이 여기서 끝납니다.
+From the code that overlaps the changed lines, Mangbo picks only the **spots** a rule cares about: a `then` chain, the body of a `useEffect`, an `innerHTML` assignment.
+No spots means no model call. Most real PRs end here.
 
-## ② 구조로 판정하기
+## ② Decide by structure
 
-지점마다 탐지기가 TypeScript 타입 검사기로 코드를 따라갑니다. 파일 경계를 넘어 호출되는 함수의 정의까지 봅니다.
+For each spot, detectors walk the code with the TypeScript type checker, following called functions across files.
 
-- **안전 확정**: 해제가 짝지어져 있음, 호출되는 함수가 reject하지 않도록 만들어져 있음, 값이 상수임 등
-- **경보 확정**: `window` 리스너를 정리하지 않음처럼 구조만으로 틀림이 분명함
-- **판단 보류**: 그 밖의 경우만 ③으로 넘깁니다
+- **Proven safe**: registrations are paired with releases, the called function is built never to reject, the value is a constant, and so on
+- **Proven broken**: structure alone makes the bug certain, e.g. a `window` listener with no cleanup
+- **Unsure**: only these go on to ③
 
-`unhandled-promise`처럼 지점 밖 정보가 필요한 규칙은 **실패 경로를 찾았을 때만** ③으로 넘깁니다. "실패할 수도 있지 않을까?"를 모델에게 묻지 않고, "이 `import()`가 실패하면 어떻게 되나?"를 묻습니다.
+Rules that need information outside the spot, like `unhandled-promise`, go to ③ **only after a path to failure has been found**. Mangbo does not ask the model "could this fail?". It asks "what happens when this `import()` fails?".
 
-## ③ 좁은 질문 3번
+## ③ One narrow question, three times
 
-모델에게는 지점 하나와 질문 하나만 보냅니다.
+The model receives one spot and one question.
 
-> 12번째 줄의 Promise가 reject되면, 그 reject를 받는 곳이 있습니까? 없다면 사용자에게 무슨 일이 생깁니까?
+> If the promise on line 12 rejects, does anything handle the rejection? If not, what happens to the user?
 
-- 답은 JSON 스키마로 받습니다: 실패 시나리오, 근거가 되는 줄 번호, 판정(`confirmed`·`rejected`).
-- 같은 질문을 3번 묻고(`temperature 0.6`), **3번 모두 `confirmed`일 때만** 경보합니다. 한 번이라도 `rejected`가 나오면 바로 멈춥니다.
-- 모델 출력이 깨지면 경보하지 않습니다.
+- The answer is constrained by a JSON schema: a failure scenario, the evidence line numbers, and a verdict (`confirmed` or `rejected`).
+- The same question is asked three times (`temperature 0.6`), and Mangbo raises an alarm **only if all three are `confirmed`**. It stops at the first `rejected`.
+- Malformed model output never becomes an alarm.
 
-## ④ 한국어로 설명
+## ④ Explain
 
-확정된 경보의 실패 시나리오를 모델이 한 문장의 한국어로 다듬습니다. 실패하면 원문을 그대로 씁니다.
-순찰이 끝나면 모델을 메모리에서 내립니다 (`--keep-model`로 유지).
+The model writes its failure scenario in English. For Korean reports, Mangbo asks the model to rewrite it as one natural Korean sentence, and falls back to the original if that fails.
+After the patrol, the model is unloaded from memory (`--keep-model` keeps it).
 
-## 굴 지도
+## Burrow Map
 
-굴 지도는 위 흐름과 따로, 변경 전·후의 프로젝트 전체를 비교합니다. 모델을 쓰지 않습니다. [굴 지도](burrow-map.md)를 보세요.
+The Burrow Map runs separately from the steps above and compares the whole project before and after the change. It never uses the model. See [Burrow Map](burrow-map.md).
 
-## 왜 이렇게 하나
+## Why it works this way
 
-각 단계는 측정으로 정했습니다. [측정 기록](../M0-RESULTS.md)에서 발췌한 결과입니다.
+Each step was chosen by measurement. Excerpts from the [measurement log](../M0-RESULTS.md) (Korean):
 
-| 단계를 더했을 때 | 회차당 오탐 | 재현율 |
+| When we added | False positives per run | Recall |
 |---|---|---|
-| 모델에게 스니펫 전체를 물음 | 3.3 | 79% |
-| + 지점 단위로 좁은 질문 | 0.7 | 85% |
+| Asking the model about the whole snippet | 3.3 | 79% |
+| + narrow, spot-level questions | 0.7 | 85% |
 
-<sub>qwen3.5:9b, 보지 않은 holdout 20 케이스, 3회 평균</sub>
+<sub>qwen3.5:9b, 20 unseen holdout cases, average of 3 runs</sub>
 
-| 코드베이스 | 의심 지점 | 모델 없이 끝남 | 경보 |
+| Codebase | Suspicious spots | Settled without the model | Alarms |
 |---|---|---|---|
-| excalidraw (557파일) | 54 | 47 | 6 |
-| 개인 프로젝트 PR 24개 | 11 | — | 2 (둘 다 진짜) |
+| excalidraw (557 files) | 54 | 47 | 6 |
+| 24 PRs from personal projects | 11 | — | 2 (both real) |
 
-시도했다가 버린 것(반박 단계, 큰 모델)과 그 이유도 측정 기록에 남아 있습니다.
+What we tried and dropped (a refutation step, bigger models), and why, is in the log too.
 
-## 개인정보
+## Privacy
 
-- 코드와 프롬프트는 로컬 Ollama(`localhost:11434`)로만 갑니다.
-- 망보가 외부로 보내는 것은 `mangbo pr --post`로 게시하는 결과 코멘트뿐이며, `gh` CLI로 사용자 계정에서 보냅니다.
+- Code and prompts go only to your local Ollama (`localhost:11434`).
+- The only thing Mangbo ever sends out is the report comment posted by `mangbo pr --post`, through the `gh` CLI under your account.

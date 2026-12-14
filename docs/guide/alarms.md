@@ -1,103 +1,105 @@
-# 경보
+# Alarms
 
-망보는 규칙이 적습니다. 대신 각 규칙은 **실제로 터지는 경우만** 경보하도록 좁혀져 있습니다.
-여기에 없는 것(스타일, 이름, 성능 취향, "이렇게 하면 더 좋다")은 지적하지 않습니다.
+<sub>**English** · [한국어](../ko/guide/alarms.md)</sub>
 
-| 경보 | 규칙 | 심각도 |
+Mangbo has few rules, and each one is narrowed down to the cases that **actually break**.
+Anything not listed here (style, naming, performance taste, "this would be nicer") is not Mangbo's job.
+
+| Alarm | Rule | Severity |
 |---|---|---|
-| 🦅 하늘 경보 | [`html-injection`](#html-injection) | 크리티컬 |
-| 🐍 땅 경보 | [`unhandled-promise`](#unhandled-promise) | 크리티컬 또는 경미 |
-| 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
-| 🐍 땅 경보 (굴 지도) | [굴 지도](burrow-map.md) | 크리티컬 |
+| 🦅 Sky alarm | [`html-injection`](#html-injection) | critical |
+| 🐍 Ground alarm | [`unhandled-promise`](#unhandled-promise) | critical or minor |
+| 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
+| 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
 
-**크리티컬**은 push를 막고, **경미**는 보여 주기만 합니다. 규칙을 끄거나 직접 추가하려면 [설정](configuration.md#disabledrules)과 [규칙 만들기](writing-rules.md)를 보세요.
+**Critical** alarms block the push, **minor** ones are only shown. To turn rules off or add your own, see [Configuration](configuration.md#disabledrules) and [Writing rules](writing-rules.md).
 
 ---
 
 ## `html-injection`
 
-🦅 HTML로 해석되는 곳에 믿을 수 없는 값이 들어갑니다. XSS로 이어집니다.
+🦅 An untrusted value is written somewhere that is parsed as HTML. This leads to XSS.
 
-**보는 곳**: `dangerouslySetInnerHTML={{ __html }}`, `innerHTML`·`outerHTML` 대입, `insertAdjacentHTML`, `document.write`
+**Where it looks**: `dangerouslySetInnerHTML={{ __html }}`, assignments to `innerHTML` and `outerHTML`, `insertAdjacentHTML`, `document.write`
 
 ```tsx
-// 🦅 경보: URL에서 온 값이 그대로 HTML이 된다
+// 🦅 alarm: a value from the URL becomes HTML as-is
 const q = searchParams.get("q");
 return <div dangerouslySetInnerHTML={{ __html: `<b>${q}</b>` }} />;
 ```
 
-**경보하지 않는 경우**
+**Stays quiet when**
 
-- 문자열 상수, 보간 없는 템플릿, import한 값 (빌드 시점에 정해짐)
-- `sanitize(...)` 결과
-- 이미 만들어진 DOM 요소를 직렬화한 값 (`svg.outerHTML`). 타입이 DOM 요소일 때만 인정합니다
+- the value is a string constant, a template without interpolation, or an imported value (fixed at build time)
+- the value comes from `sanitize(...)`
+- the value serializes an existing DOM element (`svg.outerHTML`). This is accepted only when the type is a DOM element
 
 ---
 
 ## `unhandled-promise`
 
-🐍 실패할 수 있는 Promise의 reject를 아무도 받지 않습니다. 브라우저에서는 처리되지 않은 에러가 되고, 화면은 로딩 상태에 멈추기 쉽습니다.
+🐍 A promise that can fail has no one handling its rejection. In the browser it becomes an unhandled error, and the screen often stays stuck in its loading state.
 
 ```ts
-// 🐍 경보: 데이터 파일을 못 받으면 setDraws가 영원히 불리지 않는다
+// 🐍 alarm: if the data file cannot load, setDraws is never called
 useEffect(() => {
   import("@data/lotto.json").then((m) => setDraws(m.default));
 }, []);
 ```
 
-망보는 **reject 경로를 직접 찾았을 때만** 모델에게 묻습니다. 경로가 되는 것:
+Mangbo only asks the model **after it has found a path to rejection**. A path is:
 
-- 네트워크·파일 같은 외부 비동기 API (`fetch`, 라이브러리의 Promise 반환 함수)
-- 동적 `import()`
-- async 함수나 `then` 콜백 안의 `throw`, `Promise.reject`, `reject`를 부르는 `new Promise`
+- an external async API (`fetch`, promise-returning library functions)
+- a dynamic `import()`
+- a `throw` inside an async function or a `then` callback, `Promise.reject`, or a `new Promise` that calls `reject`
 
-**경보하지 않는 경우**
+**Stays quiet when**
 
-- 호출하는 함수가 안에서 오류를 모두 잡도록 만들어져 있음 (catch 후 기록, `try/catch`로 감싼 async)
-- 타입이 `any`라서 무엇이 오는지 알 수 없음
-- reject 경로를 찾지 못함
+- the called function is built to catch all of its own failures (catch and log, an async function wrapped in `try/catch`)
+- the type is `any`, so there is no way to know what comes back
+- no path to rejection was found
 
-**심각도**: reject 경로가 모두 실패해도 피드백만 빠지는 브라우저 API(클립보드, 공유, 진동, 전체 화면, 미디어 재생, 화면 꺼짐 방지)에서만 나오면 **경미**입니다. 그 밖에는 크리티컬입니다.
+**Severity**: if every path to rejection comes from a browser API whose failure only loses user feedback (clipboard, share, vibrate, fullscreen, media playback, wake lock), the alarm is **minor**. Otherwise it is critical.
 
 ---
 
 ## `effect-cleanup`
 
-🦂 `useEffect`에서 등록한 것을 정리하지 않습니다. 컴포넌트가 사라져도 리스너·타이머가 남아 메모리가 새고, 사라진 컴포넌트의 상태를 바꾸려 합니다.
+🦂 Something registered in `useEffect` is never cleaned up. Listeners and timers outlive the component, memory leaks, and the unmounted component's state keeps getting updated.
 
-**보는 짝**
+**Pairs it checks**
 
-| 등록 | 해제 |
+| Register | Release |
 |---|---|
-| `addEventListener` | 같은 대상·이벤트·핸들러의 `removeEventListener` |
-| `observe` (Resize·Intersection·Mutation Observer) | `disconnect` 또는 `unobserve` |
+| `addEventListener` | `removeEventListener` with the same target, event and handler |
+| `observe` (Resize, Intersection, Mutation observers) | `disconnect` or `unobserve` |
 | `setInterval` | `clearInterval` |
-| `subscribe`·`listen`·`watch`·`onXxx(() => …)` | 반환된 해제 함수 호출, `unsubscribe` |
+| `subscribe`, `listen`, `watch`, `onXxx(() => …)` | calling the returned unsubscribe, or `unsubscribe` |
 
 ```tsx
-// 🦂 경보: window 리스너가 컴포넌트보다 오래 산다
+// 🦂 alarm: the window listener outlives the component
 useEffect(() => {
   window.addEventListener("resize", onResize);
 }, []);
 ```
 
-**경보하지 않는 경우**
+**Stays quiet when**
 
-- cleanup에서 짝을 맞춰 해제함 (조기 return 경로 포함)
-- `{ once: true }` 리스너
-- 구독 함수가 돌려준 해제 함수를 그대로 반환함 (`return store.subscribe(...)`). 타입으로 함수임을 확인할 때만 인정합니다
+- every registration is released in cleanup, including on early-return paths
+- the listener uses `{ once: true }`
+- the effect returns the unsubscribe function directly (`return store.subscribe(...)`). This is accepted only when the type confirms it is a function
 
-`window`·`document`에 붙인 리스너나 `setInterval`을 정리하지 않으면 모델 없이 바로 경보합니다(`구조 확인`). 컴포넌트 안의 요소에 붙인 리스너처럼 요소와 함께 사라질 수도 있는 등록은 모델에게 묻습니다.
+A missing cleanup for a `window` or `document` listener, or for `setInterval`, raises an alarm right away without the model (`structural`). Registrations that might disappear together with their element, such as a listener on an element inside the component, are left to the model.
 
 ---
 
-## 판정 근거
+## How an alarm was decided
 
-경보마다 어떻게 확정했는지 붙습니다.
+Every alarm says how it was confirmed.
 
-| 표시 | 뜻 |
+| Mark | Meaning |
 |---|---|
-| `구조 확인` | 코드 구조만으로 확정했습니다. 모델을 쓰지 않았습니다 |
-| `3표 일치` | 같은 질문을 모델에게 세 번 물어 세 번 모두 "실패한다"고 답했습니다 |
+| `structural` | The code structure alone settled it. The model was not used |
+| `3/3 votes` | The model was asked the same question three times and answered "it fails" every time |
 
-한 번이라도 다른 답이 나오면 경보하지 않습니다. 자세한 과정은 [동작 방식](how-it-works.md)에 있습니다.
+A single different answer means no alarm. The full process is in [How it works](how-it-works.md).

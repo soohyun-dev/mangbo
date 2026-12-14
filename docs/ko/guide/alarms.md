@@ -1,0 +1,105 @@
+# 경보
+
+<sub>[English](../../guide/alarms.md) · **한국어**</sub>
+
+망보는 규칙이 적습니다. 대신 각 규칙은 **실제로 터지는 경우만** 경보하도록 좁혀져 있습니다.
+여기에 없는 것(스타일, 이름, 성능 취향, "이렇게 하면 더 좋다")은 지적하지 않습니다.
+
+| 경보 | 규칙 | 심각도 |
+|---|---|---|
+| 🦅 하늘 경보 | [`html-injection`](#html-injection) | 크리티컬 |
+| 🐍 땅 경보 | [`unhandled-promise`](#unhandled-promise) | 크리티컬 또는 경미 |
+| 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
+| 🐍 땅 경보 (굴 지도) | [굴 지도](burrow-map.md) | 크리티컬 |
+
+**크리티컬**은 push를 막고, **경미**는 보여 주기만 합니다. 규칙을 끄거나 직접 추가하려면 [설정](configuration.md#disabledrules)과 [규칙 만들기](writing-rules.md)를 보세요.
+
+---
+
+## `html-injection`
+
+🦅 HTML로 해석되는 곳에 믿을 수 없는 값이 들어갑니다. XSS로 이어집니다.
+
+**보는 곳**: `dangerouslySetInnerHTML={{ __html }}`, `innerHTML`·`outerHTML` 대입, `insertAdjacentHTML`, `document.write`
+
+```tsx
+// 🦅 경보: URL에서 온 값이 그대로 HTML이 된다
+const q = searchParams.get("q");
+return <div dangerouslySetInnerHTML={{ __html: `<b>${q}</b>` }} />;
+```
+
+**경보하지 않는 경우**
+
+- 문자열 상수, 보간 없는 템플릿, import한 값 (빌드 시점에 정해짐)
+- `sanitize(...)` 결과
+- 이미 만들어진 DOM 요소를 직렬화한 값 (`svg.outerHTML`). 타입이 DOM 요소일 때만 인정합니다
+
+---
+
+## `unhandled-promise`
+
+🐍 실패할 수 있는 Promise의 reject를 아무도 받지 않습니다. 브라우저에서는 처리되지 않은 에러가 되고, 화면은 로딩 상태에 멈추기 쉽습니다.
+
+```ts
+// 🐍 경보: 데이터 파일을 못 받으면 setDraws가 영원히 불리지 않는다
+useEffect(() => {
+  import("@data/lotto.json").then((m) => setDraws(m.default));
+}, []);
+```
+
+망보는 **reject 경로를 직접 찾았을 때만** 모델에게 묻습니다. 경로가 되는 것:
+
+- 네트워크·파일 같은 외부 비동기 API (`fetch`, 라이브러리의 Promise 반환 함수)
+- 동적 `import()`
+- async 함수나 `then` 콜백 안의 `throw`, `Promise.reject`, `reject`를 부르는 `new Promise`
+
+**경보하지 않는 경우**
+
+- 호출하는 함수가 안에서 오류를 모두 잡도록 만들어져 있음 (catch 후 기록, `try/catch`로 감싼 async)
+- 타입이 `any`라서 무엇이 오는지 알 수 없음
+- reject 경로를 찾지 못함
+
+**심각도**: reject 경로가 모두 실패해도 피드백만 빠지는 브라우저 API(클립보드, 공유, 진동, 전체 화면, 미디어 재생, 화면 꺼짐 방지)에서만 나오면 **경미**입니다. 그 밖에는 크리티컬입니다.
+
+---
+
+## `effect-cleanup`
+
+🦂 `useEffect`에서 등록한 것을 정리하지 않습니다. 컴포넌트가 사라져도 리스너·타이머가 남아 메모리가 새고, 사라진 컴포넌트의 상태를 바꾸려 합니다.
+
+**보는 짝**
+
+| 등록 | 해제 |
+|---|---|
+| `addEventListener` | 같은 대상·이벤트·핸들러의 `removeEventListener` |
+| `observe` (Resize·Intersection·Mutation Observer) | `disconnect` 또는 `unobserve` |
+| `setInterval` | `clearInterval` |
+| `subscribe`·`listen`·`watch`·`onXxx(() => …)` | 반환된 해제 함수 호출, `unsubscribe` |
+
+```tsx
+// 🦂 경보: window 리스너가 컴포넌트보다 오래 산다
+useEffect(() => {
+  window.addEventListener("resize", onResize);
+}, []);
+```
+
+**경보하지 않는 경우**
+
+- cleanup에서 짝을 맞춰 해제함 (조기 return 경로 포함)
+- `{ once: true }` 리스너
+- 구독 함수가 돌려준 해제 함수를 그대로 반환함 (`return store.subscribe(...)`). 타입으로 함수임을 확인할 때만 인정합니다
+
+`window`·`document`에 붙인 리스너나 `setInterval`을 정리하지 않으면 모델 없이 바로 경보합니다(`구조 확인`). 컴포넌트 안의 요소에 붙인 리스너처럼 요소와 함께 사라질 수도 있는 등록은 모델에게 묻습니다.
+
+---
+
+## 판정 근거
+
+경보마다 어떻게 확정했는지 붙습니다.
+
+| 표시 | 뜻 |
+|---|---|
+| `구조 확인` | 코드 구조만으로 확정했습니다. 모델을 쓰지 않았습니다 |
+| `3표 일치` | 같은 질문을 모델에게 세 번 물어 세 번 모두 "실패한다"고 답했습니다 |
+
+한 번이라도 다른 답이 나오면 경보하지 않습니다. 자세한 과정은 [동작 방식](how-it-works.md)에 있습니다.

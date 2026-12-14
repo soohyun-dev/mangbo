@@ -1,80 +1,89 @@
-# 설정
+# Configuration
 
-설정 없이도 동작합니다. 바꾸고 싶은 값만 저장소 루트의 `.mangbo/config.json`에 적습니다.
+<sub>**English** · [한국어](../ko/guide/configuration.md)</sub>
+
+Mangbo works without any configuration. Put only what you want to change in `.mangbo/config.json` at the repository root.
 
 ```json
 {
+  "language": "en",
   "persona": true,
   "model": "qwen3.5:9b",
   "base": "main",
   "plugins": ["./mangbo/rules.mjs"],
-  "disabledRules": []
+  "disabledRules": [],
+  "flows": []
 }
 ```
 
-우선순위: **명령줄 옵션 > 설정 파일 > 기본값**
+Precedence: **command-line options > config file > defaults**
 
-| 키 | 타입 | 기본값 | 설명 |
+| Key | Type | Default | Description |
 |---|---|---|---|
-| [`persona`](#persona) | boolean | `true` | 망보 말투로 보고할지 |
-| [`model`](#model) | string | `qwen3.5:9b` | Ollama 모델 이름 |
-| [`base`](#base) | string | `main` | `mangbo review`의 비교 기준 |
-| [`plugins`](#plugins) | string[] | `[]` | 불러올 규칙 플러그인 |
-| [`disabledRules`](#disabledrules) | string[] | `[]` | 끌 기본 규칙 id |
-| [`flows`](#flows) | object[] | `[]` | 굴 지도가 지킬 흐름 |
+| [`language`](#language) | `"en"` \| `"ko"` | system language | Report language |
+| [`persona`](#persona) | boolean | `true` | Report in Mangbo's sentry voice |
+| [`model`](#model) | string | `qwen3.5:9b` | Ollama model name |
+| [`base`](#base) | string | `main` | What `mangbo review` compares against |
+| [`plugins`](#plugins) | string[] | `[]` | Rule plugins to load |
+| [`disabledRules`](#disabledrules) | string[] | `[]` | Built-in rule ids to turn off |
+| [`flows`](#flows) | object[] | `[]` | Flows the Burrow Map should guard |
 
-설정 파일은 커밋해서 팀과 공유하는 것을 권장합니다.
+We recommend committing the file so the whole team shares it.
+
+## `language`
+
+The language of reports, PR comments and messages. Without it, Mangbo uses `ko` when the system language (`LANG`) is Korean and `en` otherwise. Any command can override it with `--lang=en`.
 
 ## `persona`
 
-`true`면 보초 일지 형식으로 보고합니다.
+When `true`, Mangbo reports like a sentry on the radio:
 
 ```
-🌅 교대 완료. 파일 4개, 변경 87줄 순찰. (6초)
+🌅 Shift started. Patrolled 4 files, 87 changed lines. (6s)
 
-🐍 땅 경보 — src/hooks/useDraws.ts:12  (3표 일치)
-   데이터 파일을 불러오지 못하면 처리되지 않은 reject가 발생하고 화면이 로딩 상태에 멈춘다.
+🐍 Ground alarm — src/hooks/useDraws.ts:12  (3/3 votes)
+   If loading the data file fails, the rejection is unhandled and the screen stays in its loading state.
 
-🚨 경보 1건. 그 외 이상 없음.
+🚨 1 alarm. All else quiet.
 ```
 
-`false`면 아이콘과 말투 없이 목록만 출력합니다. CI 로그나 다른 도구로 넘길 때 편합니다.
+When `false`, it prints a plain list without icons or voice. Handy for CI logs and other tools.
 
 ```
-파일 4개, 변경 87줄 검사.
-[크리티컬] src/hooks/useDraws.ts:12 (unhandled-promise) 데이터 파일을 불러오지 못하면 …
-크리티컬 1건.
+Checked 4 files, 87 changed lines.
+[critical] src/hooks/useDraws.ts:12 (unhandled-promise) If loading the data file fails, …
+1 critical.
 ```
 
-무경보 연속 기록(`무경보 12번째 순찰`)은 push 전 순찰에서만 세고, `persona: true`일 때 보고에 표시됩니다. 같은 커밋을 다시 push하면 한 번만 세고, 크리티컬 경보가 나면 0으로 돌아갑니다. 기록은 `.git/mangbo/streak.json`에 있어 커밋되지 않습니다.
+The quiet-patrol streak (`12 quiet patrols in a row`) counts only pre-push patrols and is shown when `persona` is `true`. Pushing the same commit again counts once, and a critical alarm resets it to zero. It is stored in `.git/mangbo/streak.json`, so it is never committed.
 
 ## `model`
 
-판정과 한국어 설명에 쓸 Ollama 모델입니다. 먼저 `ollama pull <이름>`으로 받아 두세요.
+The Ollama model used for verdicts and explanations. Pull it first with `ollama pull <name>`.
 
-망보의 질문은 JSON 스키마로 답을 받는 짧은 판정이라, 큰 모델이 꼭 낫지는 않습니다. 기본 모델을 고른 근거는 [측정 기록 › 모델 비교](../M0-RESULTS.md#모델-비교-기본-설정-3회-평균)에 있습니다.
+Mangbo asks short, schema-constrained questions, so a bigger model is not automatically better. Here is how the default was chosen ([full log](../M0-RESULTS.md#모델-비교-기본-설정-3회-평균), Korean):
 
-| 모델 | 메모리 | 회차당 오탐 | 재현율 |
+| Model | Memory | False positives per run | Recall |
 |---|---|---|---|
-| **qwen3.5:9b** (기본) | 약 8GB | **1.3** | 89% |
-| qwen2.5-coder:14b | 약 10GB | 2.7 | 86% |
-| qwen3:14b | 약 10GB | 5.7 | 100% |
+| **qwen3.5:9b** (default) | ~8 GB | **1.3** | 89% |
+| qwen2.5-coder:14b | ~10 GB | 2.7 | 86% |
+| qwen3:14b | ~10 GB | 5.7 | 100% |
 
-<sub>규칙 탐지기 없이 모델만으로 판정한 M0 케이스 기준. 탐지기를 켠 실제 동작에서는 오탐이 더 적습니다.</sub>
+<sub>Model-only verdicts on the M0 cases, without the structural detectors. With detectors on, as in real use, there are fewer false positives.</sub>
 
 ## `base`
 
-`mangbo review`가 비교할 브랜치나 커밋입니다. 기준과 지금 사이의 공통 조상(merge-base)부터 바뀐 것을 봅니다.
+The branch or commit `mangbo review` compares against. Mangbo checks what changed since the merge-base of that base and your working tree.
 
-`mangbo init`이 설치한 훅은 설치 시점의 `origin/HEAD`(보통 `origin/main`)를 기준으로 훅 명령에 직접 기록하므로, 이 값보다 우선합니다.
+The hook installed by `mangbo init` writes the base (`origin/HEAD` at install time, usually `origin/main`) into the hook command, so it takes precedence over this value.
 
 ## `plugins`
 
-팀이 직접 만든 규칙을 불러옵니다. 저장소 기준 경로(`"./mangbo/rules.mjs"`)나 저장소에 설치된 패키지 이름을 적습니다. 만드는 방법은 [규칙 만들기](writing-rules.md)에 있습니다.
+Rules your team wrote. List paths relative to the repository root (`"./mangbo/rules.mjs"`) or names of packages installed in the repository. See [Writing rules](writing-rules.md).
 
 ## `disabledRules`
 
-끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`. 굴 지도는 끌 수 없습니다.
+Built-in rule ids to turn off: `effect-cleanup`, `unhandled-promise`, `html-injection`. The Burrow Map cannot be turned off.
 
 ```json
 { "disabledRules": ["html-injection"] }
@@ -82,5 +91,4 @@
 
 ## `flows`
 
-굴 지도가 지킬 흐름입니다. 각 흐름은 `name`과 두 개 이상의 `steps`(`"경로#export 이름"`)를 가집니다. 자세한 내용은 [굴 지도 › 적어 둔 흐름](burrow-map.md#적어-둔-흐름)에 있습니다.
-
+Flows the Burrow Map should guard. Each flow has a `name` and two or more `steps` (`"path#exportName"`). See [Burrow Map › Declared flows](burrow-map.md#declared-flows).

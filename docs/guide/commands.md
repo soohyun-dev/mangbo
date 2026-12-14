@@ -1,19 +1,22 @@
-# 명령어
+# Commands
+
+<sub>**English** · [한국어](../ko/guide/commands.md)</sub>
 
 ```
-mangbo init   [--model=<이름>] [--uninstall]
-mangbo review [--base=<브랜치>] [--model=<이름>] [--keep-model]
-mangbo pr     <번호> [--post] [--model=<이름>]
+mangbo init   [--model=<name>] [--uninstall]
+mangbo review [--base=<branch>] [--model=<name>] [--keep-model]
+mangbo pr     <number> [--post] [--model=<name>]
+mangbo --version
 ```
 
-모든 명령은 git 저장소 안에서 실행합니다. 하위 폴더에서 실행해도 저장소 루트를 기준으로 동작합니다.
-옵션은 [설정 파일](configuration.md)보다 우선합니다.
+Run every command inside a git repository. From a subfolder, Mangbo works from the repository root.
+Every command also accepts `--lang=en|ko`. Command-line options take precedence over the [config file](configuration.md).
 
 ---
 
 ## `mangbo init`
 
-Ollama와 모델을 확인하고, `git push` 직전에 순찰하는 pre-push 훅을 설치합니다.
+Checks Ollama and the model, and installs a pre-push hook that patrols right before `git push`.
 
 ```sh
 mangbo init
@@ -21,65 +24,65 @@ mangbo init --model=qwen3:14b
 mangbo init --uninstall
 ```
 
-| 옵션 | 기본값 | 설명 |
+| Option | Default | Description |
 |---|---|---|
-| `--model` | `qwen3.5:9b` | 확인할 모델. 기본값이 아니면 훅 명령에도 기록됩니다 |
-| `--uninstall` | | 망보가 설치한 훅만 지웁니다 |
+| `--model` | `qwen3.5:9b` | Model to check. If it is not the default, it is also written into the hook command |
+| `--uninstall` | | Removes only the hook Mangbo installed |
 
-- 비교 기준은 `origin/HEAD`가 가리키는 브랜치(보통 `origin/main`)로 정해집니다.
-- 이미 다른 pre-push 훅이 있거나 `core.hooksPath`를 다른 도구가 관리하면 덮어쓰지 않고, 직접 넣을 명령을 출력합니다.
+- The comparison base is the branch `origin/HEAD` points to (usually `origin/main`).
+- If a different pre-push hook already exists, or another tool manages `core.hooksPath`, Mangbo does not overwrite it and prints the command to add yourself.
 
-**종료 코드**: 항상 `0`.
+**Exit code**: always `0`.
 
 ---
 
 ## `mangbo review`
 
-지금 작업 폴더를 기준 브랜치와 비교해 순찰합니다. 커밋하지 않은 변경도 포함합니다.
+Patrols the working tree against a base branch, including uncommitted changes.
 
 ```sh
 mangbo review
 mangbo review --base=origin/develop
 ```
 
-| 옵션 | 기본값 | 설명 |
+| Option | Default | Description |
 |---|---|---|
-| `--base` | `main` | 비교할 브랜치나 커밋. 두 지점의 공통 조상(merge-base)부터의 변경을 봅니다 |
-| `--model` | `qwen3.5:9b` | 판정·설명에 쓸 Ollama 모델 |
-| `--keep-model` | | 순찰이 끝나도 모델을 메모리에 남겨 둡니다. 연달아 돌릴 때 빠릅니다 |
+| `--base` | `main` | Branch or commit to compare with. Changes since the merge-base of the two are checked |
+| `--model` | `qwen3.5:9b` | Ollama model used for verdicts and explanations |
+| `--keep-model` | | Keep the model in memory after the patrol. Faster for back-to-back runs |
 
-순찰 범위:
+What gets patrolled:
 
-- **경보 규칙**: 이번에 추가·수정된 줄에 걸친 지점만 봅니다. 원래 있던 코드는 경보하지 않습니다.
-- **굴 지도**: 변경 전과 후의 프로젝트 전체를 비교해, 이번 변경 때문에 새로 끊긴 곳을 찾습니다. [굴 지도](burrow-map.md)를 보세요.
+- **Alarm rules** look only at spots that overlap lines added or changed in this change. Code that was already there is never flagged.
+- **Burrow Map** compares the whole project before and after the change to find what this change newly broke. See [Burrow Map](burrow-map.md).
 
-**종료 코드**
+**Exit codes**
 
-| 코드 | 의미 |
+| Code | Meaning |
 |---|---|
-| `0` | 크리티컬 경보 없음 (경미한 경보만 있어도 0) |
-| `1` | 크리티컬 경보 또는 굴 지도 경보 있음 |
-| `2` | Ollama에 연결하지 못함. 훅에서 실행될 때는 push를 막지 않도록 `0` |
+| `0` | No critical alarms (also `0` when there are only minor alarms) |
+| `1` | A critical alarm or a Burrow Map alarm |
+| `2` | Could not reach Ollama. When run from the hook this is `0`, so the push is not blocked |
 
 ---
 
 ## `mangbo pr`
 
-GitHub PR을 순찰합니다. [GitHub CLI](https://cli.github.com)(`gh`)가 로그인되어 있어야 합니다.
+Patrols a GitHub pull request. Requires the [GitHub CLI](https://cli.github.com) (`gh`) to be logged in.
 
 ```sh
-mangbo pr 42           # 결과를 마크다운으로 출력
-mangbo pr 42 --post    # PR에 코멘트로 게시
+mangbo pr 42           # print the report as Markdown
+mangbo pr 42 --post    # post it as a PR comment
 ```
 
-| 옵션 | 설명 |
+| Option | Description |
 |---|---|
-| `--post` | 결과를 PR 코멘트로 남깁니다. 다시 실행하면 새 코멘트를 달지 않고 망보가 남긴 코멘트를 갱신합니다 |
-| `--model` | 사용할 모델 |
+| `--post` | Post the report as a PR comment. Running it again updates Mangbo's existing comment instead of adding a new one |
+| `--model` | Model to use |
 
-- PR 브랜치는 임시 폴더(git worktree)에 꺼내서 순찰하고 끝나면 지웁니다. 지금 작업 폴더와 브랜치는 건드리지 않습니다.
-- 비교 기준은 PR의 머지 대상 브랜치입니다.
-- 코멘트의 경보 위치는 PR 커밋의 해당 코드 줄로 링크됩니다. 경미한 경보는 접혀 있습니다.
-- 순찰은 로컬에서 합니다. GitHub로 나가는 것은 `--post`로 게시하는 결과 코멘트뿐입니다.
+- The PR branch is checked out into a temporary folder (a git worktree), patrolled, then removed. Your working tree and branch are untouched.
+- The base is the PR's target branch. The config and rule plugins come from the PR branch.
+- Alarm locations in the comment link to the exact lines of the PR commit. Minor alarms are collapsed.
+- The patrol runs locally. The only thing sent to GitHub is the report comment, when you use `--post`.
 
-**종료 코드**: 순찰을 마치면 `0`, Ollama 연결 실패 또는 잘못된 번호는 `2`.
+**Exit code**: `0` after a patrol, `2` if Ollama is unreachable or the number is invalid.
