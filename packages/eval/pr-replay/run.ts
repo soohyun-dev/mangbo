@@ -3,7 +3,10 @@
  * 실제 사용 형태(PR 단위 리뷰)에서 PR당 경보·오탐 부담을 잰다. M1 완료 기준: PR당 오탐 0.2 미만.
  *
  * 원본 레포는 건드리지 않는다: 임시 폴더에 로컬 복제본을 만들고 그 안에서 PR 머지 직전 커밋을 꺼낸다.
- * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--model=qwen3.5:9b] [--out=x.json]
+ * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json]
+ *
+ * 머지 커밋으로 들어온 PR과 squash 머지된 PR(제목 끝이 "(#123)")을 모두 찾는다.
+ * 공개 저장소는 대부분 squash 머지를 쓴다.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -27,17 +30,26 @@ interface MergedPr {
   head: string;
 }
 
-/** main에 머지 커밋으로 들어온 PR: 첫 부모가 머지 직전 main, 둘째 부모가 PR 브랜치 끝 */
-function mergedPrs(repo: string, count: number): MergedPr[] {
-  const log = git(["log", "--merges", "--first-parent", "main", `-n${count}`, "--format=%H%x09%P%x09%s"], repo);
-  return log
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [, parents, title] = line.split("\t");
-      const [base, head] = parents.split(" ");
-      return { title, base, head };
-    });
+const SQUASHED_PR_TITLE = /\(#\d+\)$/;
+/** "Merge branch 'main' of …" 같은 동기화 머지는 PR이 아니다 */
+const MERGED_PR_TITLE = /^Merge pull request #\d+/;
+
+/**
+ * 기준 브랜치에 들어온 PR, 최근 것부터.
+ * - 머지 커밋: 첫 부모가 머지 직전 기준 브랜치, 둘째 부모가 PR 브랜치 끝
+ * - squash 머지: 부모가 머지 직전 기준 브랜치, 커밋 자체가 PR의 결과
+ */
+function mergedPrs(repo: string, branch: string, count: number): MergedPr[] {
+  const log = git(["log", "--first-parent", branch, `-n${count * 5}`, "--format=%H%x09%P%x09%s"], repo);
+  const prs: MergedPr[] = [];
+  for (const line of log.split("\n").filter(Boolean)) {
+    const [commit, parents, title] = line.split("\t");
+    const [base, head] = parents.split(" ");
+    if (head && MERGED_PR_TITLE.test(title)) prs.push({ title, base, head });
+    else if (SQUASHED_PR_TITLE.test(title) && base) prs.push({ title, base, head: commit });
+    if (prs.length === count) break;
+  }
+  return prs;
 }
 
 /** 원본을 건드리지 않는 로컬 복제본. 타입 정보를 위해 원본의 node_modules를 연결한다. */
@@ -54,13 +66,22 @@ async function main(): Promise<void> {
   const [repo, workDir] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
   if (!repo || !workDir) throw new Error("사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20]");
   const model = flag("model") ?? DEFAULT_MODEL;
-  const prs = mergedPrs(repo, Number(flag("prs") ?? DEFAULT_PR_COUNT));
-  const clone = prepareClone(repo, workDir);
+  const prs = mergedPrs(repo, flag("branch") ?? "main", Number(flag("prs") ?? DEFAULT_PR_COUNT));
+  // --in-place: 측정 전용으로 받아 둔 공개 저장소는 복제 없이 그 자리에서 돈다 (부분 복제본은 다시 복제할 수 없다)
+  const clone = process.argv.includes("--in-place") ? repo : prepareClone(repo, workDir);
   const results = [];
 
   for (const pr of prs) {
     git(["checkout", "-q", "--detach", pr.head], clone);
-    const summary = await review({ cwd: clone, base: pr.base, model });
+    let summary;
+    try {
+      // 측정에는 한국어 다듬기가 필요 없다: 모델의 영어 설명을 그대로 기록한다
+      summary = await review({ cwd: clone, base: pr.base, model, language: "en" });
+    } catch (error) {
+      // 한 PR이 실패해도 측정은 이어 간다
+      console.log(`## ${pr.title} — 건너뜀: ${error instanceof Error ? error.message.split("\n")[0] : error}`);
+      continue;
+    }
     const alarms = summary.alarms.map(({ file, assessment }) => ({
       file,
       line: assessment.site.startLine,
