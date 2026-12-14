@@ -62,3 +62,23 @@ export function changedLinesSince(base: string, cwd: string): ChangedLines {
 export function repositoryRoot(cwd: string): string {
   return git(["rev-parse", "--show-toplevel"], cwd);
 }
+
+/** 기준 브랜치 이후 추가·수정·삭제된 파일 (이름 바꾸기는 삭제+추가로 본다) */
+export function changedFilesSince(base: string, cwd: string): string[] {
+  const output = git(["diff", "--name-only", "--no-renames", "--diff-filter=AMD", mergeBase(base, cwd)], cwd);
+  return output.split("\n").filter(Boolean);
+}
+
+/** 기준 브랜치와 갈라진 시점의 파일 내용. 그때 없던 파일이면 undefined */
+export function fileAtBase(base: string, file: string, cwd: string): string | undefined {
+  try {
+    return execFileSync("git", ["show", `${mergeBase(base, cwd)}:${file}`], {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return undefined;
+  }
+}

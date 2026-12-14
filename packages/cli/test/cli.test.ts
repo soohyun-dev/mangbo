@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseUnifiedDiff } from "../src/diff.ts";
 import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
-import { formatReport } from "../src/report.ts";
+import { blocksPush, formatReport, groupBreaksByCause } from "../src/report.ts";
 
 describe("diff 파싱", () => {
   it("파일별로 추가·수정된 줄 범위를 모은다", () => {
@@ -42,7 +42,7 @@ diff --git a/src/b.tsx b/src/b.tsx
 
 describe("리포트", () => {
   it("경보가 없으면 한 줄로 끝낸다", () => {
-    const report = formatReport({ fileCount: 3, changedLineCount: 40, siteCount: 2, alarms: [], elapsedMs: 4200 });
+    const report = formatReport({ fileCount: 3, changedLineCount: 40, siteCount: 2, alarms: [], burrowBreaks: [], elapsedMs: 4200 });
     assert.match(report, /망보 근무 이상 무/);
     assert.doesNotMatch(report, /경보 \d+건/);
   });
@@ -52,6 +52,7 @@ describe("리포트", () => {
       fileCount: 1,
       changedLineCount: 12,
       siteCount: 1,
+      burrowBreaks: [],
       elapsedMs: 0,
       alarms: [
         {
@@ -79,6 +80,7 @@ describe("리포트", () => {
       fileCount: 1,
       changedLineCount: 12,
       siteCount: 1,
+      burrowBreaks: [],
       elapsedMs: 0,
       alarms: [
         {
@@ -119,5 +121,39 @@ describe("push 전 훅", () => {
   it("훅이 없거나 망보 훅이면 쓴다", () => {
     assert.equal(planHook("/r/.git/hooks/pre-push", "", undefined).action, "write");
     assert.equal(planHook("/r/.git/hooks/pre-push", "", hookScript("x")).action, "write");
+  });
+});
+
+describe("굴 지도 리포트", () => {
+  it("diff 밖에서 깨진 파일을 원인 파일과 함께 크리티컬로 보여 준다", () => {
+    const summary = {
+      fileCount: 1,
+      changedLineCount: 3,
+      siteCount: 0,
+      alarms: [],
+      burrowBreaks: [
+        { file: "src/page.ts", line: 2, message: "Property 'round' does not exist on type 'Draw'.", cause: "src/draws.ts" },
+      ],
+      elapsedMs: 0,
+    };
+    const report = formatReport(summary);
+    assert.match(report, /🐍 땅 경보 — src\/draws\.ts  \(굴 지도\)/);
+    assert.match(report, /· src\/page\.ts:2/);
+    assert.match(report, /경보 1건/);
+    assert.equal(blocksPush(summary), true);
+  });
+});
+
+describe("굴 지도 묶기", () => {
+  it("원인 파일 하나가 여러 곳을 깨뜨려도 경보는 하나, 같은 줄 같은 메시지는 한 번", () => {
+    const at = (file: string, line: number) => ({ file, line, message: "Property 'bonus' does not exist.", cause: "src/types.ts" });
+    const breaks = [at("src/a.ts", 1), at("src/a.ts", 1), at("src/b.ts", 2), ...[3, 4, 5, 6, 7].map((line) => at("src/c.ts", line))];
+    const groups = groupBreaksByCause(breaks);
+    assert.equal(groups.size, 1);
+    assert.equal(groups.get("src/types.ts")!.length, 7);
+    const report = formatReport({ fileCount: 1, changedLineCount: 1, siteCount: 0, alarms: [], burrowBreaks: breaks, elapsedMs: 0 });
+    assert.match(report, /파일 3개, 7곳이 깨진다/);
+    assert.match(report, /외 2곳/);
+    assert.match(report, /경보 1건/);
   });
 });

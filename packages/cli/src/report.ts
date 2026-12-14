@@ -5,12 +5,22 @@ export interface FileAlarm {
   assessment: SiteAssessment;
 }
 
+/** 굴 지도: 이번 변경으로 diff 밖에서 새로 깨진 곳 */
+export interface BurrowBreak {
+  file: string;
+  line: number;
+  message: string;
+  /** 이 파일까지 import로 이어지는 바뀐 파일 */
+  cause: string;
+}
+
 export interface ReviewSummary {
   fileCount: number;
   /** 이번 변경에서 추가·수정된 줄 수 */
   changedLineCount: number;
   siteCount: number;
   alarms: FileAlarm[];
+  burrowBreaks: BurrowBreak[];
   elapsedMs: number;
 }
 
@@ -33,8 +43,47 @@ export function criticalAlarms(summary: ReviewSummary): FileAlarm[] {
   return summary.alarms.filter((alarm) => alarm.assessment.severity === "critical");
 }
 
+/** push를 막을 경보가 있는가: 크리티컬 판정 경보 또는 굴 지도 경보 */
+export function blocksPush(summary: ReviewSummary): boolean {
+  return criticalAlarms(summary).length > 0 || summary.burrowBreaks.length > 0;
+}
+
 function minorAlarms(summary: ReviewSummary): FileAlarm[] {
   return summary.alarms.filter((alarm) => alarm.assessment.severity === "minor");
+}
+
+const SHOWN_BREAK_LOCATIONS = 5;
+
+/** 굴 지도 경보를 원인 파일별로 묶는다: 이름 하나를 바꿔 수십 곳이 깨져도 경보는 하나다 */
+export function groupBreaksByCause(breaks: BurrowBreak[]): Map<string, BurrowBreak[]> {
+  const groups = new Map<string, BurrowBreak[]>();
+  const seen = new Set<string>();
+  for (const typeBreak of breaks) {
+    const key = `${typeBreak.file}:${typeBreak.line}:${typeBreak.message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    groups.set(typeBreak.cause, [...(groups.get(typeBreak.cause) ?? []), typeBreak]);
+  }
+  return groups;
+}
+
+function mostCommonMessage(breaks: BurrowBreak[]): string {
+  const counts = new Map<string, number>();
+  for (const { message } of breaks) counts.set(message, (counts.get(message) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+}
+
+/** 굴 지도 경보: 컴파일러로 확정한 것이라 크리티컬이다 */
+function formatBreakGroup(cause: string, breaks: BurrowBreak[]): string {
+  const fileCount = new Set(breaks.map((typeBreak) => typeBreak.file)).size;
+  const shown = breaks.slice(0, SHOWN_BREAK_LOCATIONS).map((typeBreak) => `   · ${typeBreak.file}:${typeBreak.line}`);
+  const rest = breaks.length - shown.length;
+  return [
+    `🐍 땅 경보 — ${cause}  (굴 지도)`,
+    `   이번 변경으로 diff 밖의 파일 ${fileCount}개, ${breaks.length}곳이 깨진다: ${mostCommonMessage(breaks)}`,
+    ...shown,
+    ...(rest > 0 ? [`   · 외 ${rest}곳`] : []),
+  ].join("\n");
 }
 
 /** 경미한 경보: 실패해도 사용자 피드백만 빠지는 곳. 알아는 두되 push를 막지 않는다. */
@@ -51,16 +100,19 @@ export function formatReport(summary: ReviewSummary): string {
   const patrol = `🌅 교대 완료. 파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 순찰. (${seconds}초)`;
   const critical = criticalAlarms(summary);
   const minor = minorAlarms(summary);
+  const breakGroups = groupBreaksByCause(summary.burrowBreaks);
+  const criticalCount = critical.length + breakGroups.size;
 
   const lines = [patrol];
+  for (const [cause, breaks] of breakGroups) lines.push("", formatBreakGroup(cause, breaks));
   if (critical.length > 0) lines.push("", ...critical.map(formatAlarm));
   if (minor.length > 0) {
     lines.push("", `📝 경미 ${minor.length}건 — 실패해도 피드백만 빠지는 곳. push는 막지 않는다.`, ...minor.map(formatMinor));
   }
   lines.push("");
   lines.push(
-    critical.length > 0
-      ? `🚨 경보 ${critical.length}건. 그 외 이상 없음.`
+    criticalCount > 0
+      ? `🚨 경보 ${criticalCount}건. 그 외 이상 없음.`
       : "🌙 망보 근무 이상 무. 굴은 안전하다.",
   );
   return lines.join("\n");

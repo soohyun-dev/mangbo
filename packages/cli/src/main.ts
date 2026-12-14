@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
 import { repositoryRoot } from "./diff.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
-import { criticalAlarms, formatReport } from "./report.ts";
+import { blocksPush, formatReport } from "./report.ts";
 import { review } from "./review.ts";
 
 const DEFAULT_BASE = "main";
@@ -32,7 +32,7 @@ async function runReview(args: string[]): Promise<number> {
       model,
     });
     console.log(formatReport(summary));
-    return criticalAlarms(summary).length > 0 ? 1 : 0;
+    return blocksPush(summary) ? 1 : 0;
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
     // 보초가 자리를 비웠다고 push까지 막지는 않는다
