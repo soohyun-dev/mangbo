@@ -13,6 +13,7 @@ All numbers use the default setup (`qwen3.5:9b`, unanimous 3 votes, detectors on
 | False positives on real PRs | **0 across 24 PRs** | replay merged PRs as they were just before merging |
 | Alarms on real PRs | 2, **both real bugs** | every alarm opened and classified by hand |
 | Burrow Map false positives | **0 across 24 PRs** | same replay |
+| Public repositories (250 PRs) | first pass: 5 alarms (0 real, 1 debatable, 4 false) and a Burrow Map flood in 2 PRs · after fixes: 6 alarms (0 real, 3 debatable, 2 false, 1 fixed since), Burrow Map 0 | replay 50 PRs each of 5 open-source repositories |
 | Unseen open source | excalidraw: 47 of 54 spots settled without the model, 6 alarms (0 real, 2 debatable, 4 false) | scan code the rules were never tuned on |
 
 ## How we measure
@@ -33,6 +34,33 @@ Each merged PR is rolled back to its state just before merging and patrolled wit
 
 - Critical: when a dynamic `import()` fails, the screen stays in its loading state. **Caught in the very PR that introduced it.**
 - Minor: a failed clipboard copy gives the user no feedback.
+
+#### Public repositories (2026-12-14)
+
+The same replay on the last 50 merged PRs of five open-source projects. Dependencies were installed once at the latest commit (`--ignore-scripts`).
+
+| Repository | PRs | PRs with suspicious spots | Spots | Alarms (after fixes) | Burrow Map |
+|---|---|---|---|---|---|
+| vercel/ai-chatbot | 50 | 5 | 10 | 1 debatable | 0 |
+| vercel/commerce | 50 | 2 | 3 | 1 debatable | 0 |
+| excalidraw | 50 | 7 | 22 | 2 false | 0 |
+| react-hook-form | 50 | 0 | 0 | 0 | 0 |
+| shadcn-ui/ui | 50 | 1 | 7 | 1 debatable, 1 false (fixed since) | 0 |
+| **Total** | **250** | **15** | **42** | **6** | **0** |
+
+**The first pass found real problems in Mangbo, not in the code**:
+
+- **Burrow Map flood**: two excalidraw PRs changed the test setup, and test files "broke" in 11,897 places. Type breaks in test and story files (including `tests/` folders and `test-utils`) are no longer reported: they don't break the shipped app, and the test run catches them.
+- **Monorepos**: the type checker used the repository's root `tsconfig.json`, which in shadcn-ui/ui covers every package (out of memory) and knows none of the packages' path aliases. Mangbo now uses each changed file's nearest `tsconfig.json` (following `references`, as in Vite apps) and shares one program between the rules and the Burrow Map.
+- **HTML from trusted sources**: shiki output (through `then` and `useState`) and SVG strings fixed in a constant array were flagged. Both are now settled as safe by structure.
+- **Code without semicolons**: the cleanup check compared positions that include leading whitespace, so in semicolon-free code a `return () => observer.disconnect()` did not count as cleanup. Fixed.
+
+The rules were fixed on this data, so the "after fixes" column is **not** an unseen measurement. The next check is a fresh set of repositories.
+
+What remains:
+
+- **Debatable (3)**: components that take HTML or CSS through a prop (`<Prose html>` in commerce, the shadcn chart's color `config`). The values in these projects come from the store admin or the developer, but the component alone can't show that. And a code-highlighting promise without `catch` in ai-chatbot, which only fails if a module chunk fails to load.
+- **False (2)**: excalidraw's font loading catches its own errors deep inside a custom `PromisePool`, four calls away. Mangbo doesn't follow it that far. How many of these alarms appear varies between runs (3, 0, 2), because the model decides them.
 
 ### 2. Scanning unseen code: the false-positive burden
 
@@ -69,7 +97,7 @@ Bigger models catch more and cry wolf more. Mangbo defaults to the model with th
 
 ## What we don't know yet
 
-- **The sample is small.** The PR replay covers 24 PRs from two personal projects, and 16 of them had no suspicious spots at all. Measuring on more repositories is next.
+- **Unseen validation after the fixes.** The 250 public PRs were used to fix Mangbo, so a fresh set of repositories is needed to confirm the numbers.
 - **Recall on real code is not measured.** PR replay shows whether Mangbo cried wolf, not whether it missed something. On 5 real bug-fix commits, it missed 2 of 3 (one outside the rules' scope, one missed by the model).
 - **Verdicts vary a little between runs** because the model samples. Unanimous voting reduces this, but not to zero.
 - **There are only three rules.** Mangbo chose to be narrow and right rather than broad.
@@ -82,6 +110,9 @@ node packages/eval/scan/run.ts <source folder> [model] --out=scan.json
 
 # PR replay: <repository> is left untouched, a clone in <work folder> is used
 node packages/eval/pr-replay/run.ts <repository> <work folder> --prs=20
+
+# a public repository cloned just for measuring: run in place, squash-merged PRs included
+node packages/eval/pr-replay/run.ts <clone> <work folder> --in-place --branch=main --prs=50
 
 # verdict benchmark (24 cases)
 node packages/eval/m0/run.ts qwen3.5:9b --runs=3
