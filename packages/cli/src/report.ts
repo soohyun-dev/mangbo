@@ -30,6 +30,8 @@ export interface ReviewSummary {
   siteCount: number;
   alarms: FileAlarm[];
   burrowBreaks: BurrowBreak[];
+  /** 경보가 아닌 안내 (예: 흐름 설정이 코드와 맞지 않음). push를 막지 않는다 */
+  notices?: string[];
   elapsedMs: number;
 }
 
@@ -128,6 +130,7 @@ function formatPlain(summary: ReviewSummary): string {
   const minor = minorAlarms(summary);
   const breakGroups = groupBreaksByCause(summary.burrowBreaks);
   const lines = [`파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 검사.`];
+  for (const notice of summary.notices ?? []) lines.push(`[안내] ${notice}`);
   for (const [cause, breaks] of breakGroups) {
     lines.push(`[크리티컬] ${cause} 변경으로 다른 파일 ${breaks.length}곳의 타입이 깨짐: ${mostCommonMessage(breaks)}`);
     for (const typeBreak of breaks.slice(0, SHOWN_BREAK_LOCATIONS)) lines.push(`  ${breakLocation(typeBreak)}`);
@@ -157,6 +160,7 @@ export function formatReport(summary: ReviewSummary, options: ReportOptions = { 
   const criticalCount = critical.length + breakGroups.size;
 
   const lines = [patrol];
+  for (const notice of summary.notices ?? []) lines.push(`⚠️  ${notice}`);
   for (const [cause, breaks] of breakGroups) lines.push("", formatBreakGroup(cause, breaks));
   if (critical.length > 0) lines.push("", ...critical.map(formatAlarm));
   if (minor.length > 0) {

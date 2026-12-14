@@ -48,7 +48,8 @@ async function runReview(args: string[]): Promise<number> {
   const fromHook = args.includes("--hook");
   try {
     const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
-    const summary = await review({ cwd: repoRoot, base, model, rules: await rulesFor(repoRoot, config) });
+    const rules = await rulesFor(repoRoot, config);
+    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows });
     const blocked = blocksPush(summary);
     // 무경보 연속 기록은 실제 push 전 순찰만 센다
     const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
@@ -139,8 +140,9 @@ async function runPullRequest(args: string[]): Promise<number> {
   const pr = pullRequestInfo(number, repoRoot);
   const checkout = checkoutPullRequest(pr, repoRoot);
   try {
-    const rules = await rulesFor(checkout.dir, readConfig(checkout.dir));
-    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules });
+    const prConfig = readConfig(checkout.dir);
+    const rules = await rulesFor(checkout.dir, prConfig);
+    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows });
     const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit));
     if (!args.includes("--post")) {
       console.log(body);

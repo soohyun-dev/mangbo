@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Flow } from "../../detectors/src/burrow/flows.ts";
 
 /** 레포의 .mangbo/config.json. 모든 값은 선택이고, 명령줄 옵션이 우선한다. */
 export interface MangboConfig {
@@ -13,9 +14,19 @@ export interface MangboConfig {
   plugins: string[];
   /** 끌 기본 규칙 id */
   disabledRules: string[];
+  /** 굴 지도가 지킬 흐름: 함수 이름의 사슬 */
+  flows: Flow[];
 }
 
-const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [] };
+const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [], flows: [] };
+
+function flowList(value: unknown): Flow[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((flow): flow is { name: unknown; steps: unknown } => typeof flow === "object" && flow !== null)
+    .map((flow) => ({ name: String(flow.name ?? "이름 없음"), steps: stringList(flow.steps) }))
+    .filter((flow) => flow.steps.length >= 2);
+}
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -35,5 +46,6 @@ export function readConfig(repoRoot: string): MangboConfig {
     base: typeof raw.base === "string" ? raw.base : undefined,
     plugins: stringList(raw.plugins),
     disabledRules: stringList(raw.disabledRules),
+    flows: flowList(raw.flows),
   };
 }

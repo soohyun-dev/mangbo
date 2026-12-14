@@ -242,11 +242,17 @@ describe("설정과 연속 기록", () => {
 
   it("설정 파일이 없으면 기본값, 있으면 읽는다", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-config-")));
-    assert.deepEqual(readConfig(dir), { persona: true, plugins: [], disabledRules: [] });
+    assert.deepEqual(readConfig(dir), { persona: true, plugins: [], disabledRules: [], flows: [] });
     mkdirSync(join(dir, ".mangbo"));
     writeFileSync(
       join(dir, ".mangbo", "config.json"),
-      JSON.stringify({ persona: false, model: "qwen3:14b", plugins: ["./rules.mjs"], disabledRules: ["html-injection", 3] }),
+      JSON.stringify({
+        persona: false,
+        model: "qwen3:14b",
+        plugins: ["./rules.mjs"],
+        disabledRules: ["html-injection", 3],
+        flows: [{ name: "로그인", steps: ["src/a.ts#login", "src/b.ts#save"] }, { name: "한 단계", steps: ["src/a.ts#x"] }],
+      }),
     );
     assert.deepEqual(readConfig(dir), {
       persona: false,
@@ -254,6 +260,7 @@ describe("설정과 연속 기록", () => {
       base: undefined,
       plugins: ["./rules.mjs"],
       disabledRules: ["html-injection"],
+      flows: [{ name: "로그인", steps: ["src/a.ts#login", "src/b.ts#save"] }],
     });
     rmSync(dir, { recursive: true, force: true });
   });
