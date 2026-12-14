@@ -153,7 +153,8 @@ function isReleasedOnEveryPath(registration: Registration, returns: ts.ReturnSta
   const cleanup = returns.find((statement) => {
     const block = statement.parent;
     return (
-      statement.pos > call.end &&
+      // pos는 앞 공백을 포함한다: 세미콜론 없는 코드에서는 앞 문장의 끝과 같다. 실제 코드 시작으로 비교한다
+      statement.getStart() >= call.end &&
       isFunctionLiteral(statement.expression) &&
       ts.isBlock(block) &&
       block.pos <= call.pos &&
@@ -162,7 +163,9 @@ function isReleasedOnEveryPath(registration: Registration, returns: ts.ReturnSta
   });
   if (!cleanup || !isFunctionLiteral(cleanup.expression)) return false;
 
-  const exitsEarly = returns.some((statement) => statement.pos > call.end && statement.pos < cleanup.pos);
+  const exitsEarly = returns.some(
+    (statement) => statement.getStart() >= call.end && statement.getStart() < cleanup.getStart(),
+  );
   if (exitsEarly) return false;
 
   let released = false;

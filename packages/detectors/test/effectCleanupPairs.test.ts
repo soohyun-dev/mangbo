@@ -22,6 +22,28 @@ describe("effect 등록·해제 짝", () => {
     assert.deepEqual(kinds(code), ["safe"]);
   });
 
+  it("세미콜론 없는 코드도 같은 판정 (shadcn ResizeObserver)", () => {
+    const code = `useEffect(() => {
+      const container = containerRef.current
+      if (!container) return
+      const resizeObserver = new ResizeObserver(() => {
+        lastWidthRef.current = container.getBoundingClientRect().width
+      })
+      resizeObserver.observe(container)
+      return () => resizeObserver.disconnect()
+    }, [])`;
+    assert.deepEqual(kinds(code), ["safe"]);
+  });
+
+  it("세미콜론 없는 코드에서 해제 전에 빠져나가는 길이 있으면 안전이 아니다", () => {
+    const code = `useEffect(() => {
+      window.addEventListener("resize", onResize)
+      if (disabled) return
+      return () => window.removeEventListener("resize", onResize)
+    }, [])`;
+    assert.deepEqual(kinds(code), []);
+  });
+
   it("간결한 cleanup 화살표도 해제로 본다", () => {
     const code = `useEffect(() => {
       document.fonts.addEventListener("loadingdone", onLoad);
