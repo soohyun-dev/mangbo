@@ -119,6 +119,25 @@ const theme = useContext(ThemeContext);   // 🐍 이제 null
 
 ---
 
+## 서버·클라이언트 경계
+
+**서버 컴포넌트가 클라이언트 컴포넌트에 일반 함수를 넘기기 시작한 곳** (Next.js App Router). 빌드는 되지만 페이지를 그릴 때 "Functions cannot be passed directly to Client Components" 오류가 납니다.
+
+```tsx
+// app/settings/page.tsx (서버 컴포넌트)
+<SaveButton onSave={() => revalidate()} />   // 🐍 SaveButton은 "use client"
+```
+
+- 서버 컴포넌트는 `app/`의 `page`, `layout`, `template`, `default`, `not-found`, `loading`에서 import를 따라가며 `"use client"` 파일 전까지 닿는 파일입니다.
+- 반대쪽이 바뀌어도 잡습니다: 공용 컴포넌트에 `"use client"`를 붙였는데 서버 컴포넌트가 여전히 함수를 넘기는 경우.
+- 서버 액션은 넘어갈 수 있습니다: `"use server"` 파일의 함수, 또는 본문 맨 위에 `"use server"`가 있는 함수.
+- 프로젝트 안의 클라이언트 컴포넌트만, 그리고 JSX에 바로 쓰거나 프로젝트에 소문자 이름으로 선언한 함수만 판단합니다. 대문자 이름은 컴포넌트일 수 있고, 라이브러리 컴포넌트는 따라가지 않습니다.
+- 운영 중인 Next.js 앱 9개(서버 파일·클라이언트 컴포넌트 사용 각각 수백 곳)의 현재 코드에서 잡힌 곳은 **0**이었습니다. 실제로 있으면 페이지가 그려지지 않으니 당연한 결과입니다.
+
+**필요한 것**: `tsconfig.json`이 있는 TypeScript 프로젝트
+
+---
+
 ## 적어 둔 흐름
 
 코드만 보고는 알 수 없는 "이건 꼭 이어져 있어야 한다"를 직접 적어 둘 수 있습니다. `.mangbo/config.json`:
