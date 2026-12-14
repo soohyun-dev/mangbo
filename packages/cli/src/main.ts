@@ -9,11 +9,13 @@
 import { fileURLToPath } from "node:url";
 import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
 import { repositoryRoot } from "./diff.ts";
+import { readConfig } from "./config.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
 import { checkoutPullRequest, postReport, pullRequestInfo } from "./pullRequest.ts";
 import { blocksPush, formatReport } from "./report.ts";
 import { review } from "./review.ts";
+import { recordPatrol } from "./streak.ts";
 
 const DEFAULT_BASE = "main";
 const DEFAULT_MODEL = "qwen3.5:9b";
@@ -27,16 +29,17 @@ function flag(args: string[], name: string): string | undefined {
 }
 
 async function runReview(args: string[]): Promise<number> {
-  const model = flag(args, "model") ?? DEFAULT_MODEL;
+  const repoRoot = repositoryRoot(process.cwd());
+  const config = readConfig(repoRoot);
+  const model = flag(args, "model") ?? config.model ?? DEFAULT_MODEL;
   const fromHook = args.includes("--hook");
   try {
-    const summary = await review({
-      cwd: repositoryRoot(process.cwd()),
-      base: flag(args, "base") ?? DEFAULT_BASE,
-      model,
-    });
-    console.log(formatReport(summary));
-    return blocksPush(summary) ? 1 : 0;
+    const summary = await review({ cwd: repoRoot, base: flag(args, "base") ?? config.base ?? DEFAULT_BASE, model });
+    const blocked = blocksPush(summary);
+    // 무경보 연속 기록은 실제 push 전 순찰만 센다
+    const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
+    console.log(formatReport(summary, { persona: config.persona, streak }));
+    return blocked ? 1 : 0;
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
     // 보초가 자리를 비웠다고 push까지 막지는 않는다
@@ -104,8 +107,8 @@ async function runPullRequest(args: string[]): Promise<number> {
     console.log(USAGE);
     return 2;
   }
-  const model = flag(args, "model") ?? DEFAULT_MODEL;
   const repoRoot = repositoryRoot(process.cwd());
+  const model = flag(args, "model") ?? readConfig(repoRoot).model ?? DEFAULT_MODEL;
   const pr = pullRequestInfo(number, repoRoot);
   const checkout = checkoutPullRequest(pr, repoRoot);
   try {

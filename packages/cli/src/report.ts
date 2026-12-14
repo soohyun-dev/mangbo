@@ -106,7 +106,40 @@ function formatMinor({ file, assessment }: FileAlarm): string {
  * 망보의 보초 일지. 무전 보고처럼 짧게: 교대 → 경보 → 경미 → 마무리.
  * 크리티컬 경보가 없으면 "근무 이상 무" 한 줄로 끝낸다.
  */
-export function formatReport(summary: ReviewSummary): string {
+export interface ReportOptions {
+  /** 망보 말투. 끄면 아이콘·보초 일지 없이 담백한 목록 */
+  persona: boolean;
+  /** 무경보 연속 기록 (push 전 순찰에서만) */
+  streak?: number;
+}
+
+/** 페르소나를 끈 담백한 보고 */
+function formatPlain(summary: ReviewSummary): string {
+  const critical = criticalAlarms(summary);
+  const minor = minorAlarms(summary);
+  const breakGroups = groupBreaksByCause(summary.burrowBreaks);
+  const lines = [`파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 검사.`];
+  for (const [cause, breaks] of breakGroups) {
+    lines.push(`[크리티컬] ${cause} 변경으로 다른 파일 ${breaks.length}곳의 타입이 깨짐: ${mostCommonMessage(breaks)}`);
+    for (const typeBreak of breaks.slice(0, SHOWN_BREAK_LOCATIONS)) lines.push(`  ${typeBreak.file}:${typeBreak.line}`);
+  }
+  for (const { file, assessment } of critical) {
+    lines.push(`[크리티컬] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
+  }
+  for (const { file, assessment } of minor) {
+    lines.push(`[경미] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
+  }
+  const criticalCount = critical.length + breakGroups.size;
+  lines.push(criticalCount > 0 ? `크리티컬 ${criticalCount}건.` : "크리티컬 없음.");
+  return lines.join("\n");
+}
+
+/**
+ * 망보의 보초 일지. 무전 보고처럼 짧게: 교대 → 경보 → 경미 → 마무리.
+ * 크리티컬 경보가 없으면 "근무 이상 무"와 무경보 연속 기록으로 끝낸다.
+ */
+export function formatReport(summary: ReviewSummary, options: ReportOptions = { persona: true }): string {
+  if (!options.persona) return formatPlain(summary);
   const seconds = (summary.elapsedMs / 1000).toFixed(0);
   const patrol = `🌅 교대 완료. 파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 순찰. (${seconds}초)`;
   const critical = criticalAlarms(summary);
@@ -121,10 +154,11 @@ export function formatReport(summary: ReviewSummary): string {
     lines.push("", `📝 경미 ${minor.length}건 — 실패해도 피드백만 빠지는 곳. push는 막지 않는다.`, ...minor.map(formatMinor));
   }
   lines.push("");
-  lines.push(
-    criticalCount > 0
-      ? `🚨 경보 ${criticalCount}건. 그 외 이상 없음.`
-      : "🌙 망보 근무 이상 무. 굴은 안전하다.",
-  );
+  if (criticalCount > 0) {
+    lines.push(`🚨 경보 ${criticalCount}건. 그 외 이상 없음.`);
+  } else {
+    const streak = options.streak ? ` (무경보 ${options.streak}번째 순찰)` : "";
+    lines.push(`🌙 망보 근무 이상 무. 굴은 안전하다.${streak}`);
+  }
   return lines.join("\n");
 }

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { parseUnifiedDiff } from "../src/diff.ts";
+import { readConfig } from "../src/config.ts";
 import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
+import { recordPatrol } from "../src/streak.ts";
 import { blobLink, COMMENT_MARKER, formatMarkdown } from "../src/markdown.ts";
 import { blocksPush, type BurrowBreak, type FileAlarm, formatReport, groupBreaksByCause } from "../src/report.ts";
 
@@ -202,5 +208,41 @@ describe("PR 코멘트", () => {
     const body = formatMarkdown(summary([], breaks));
     assert.match(body, /굴 지도\)\*\* — `src\/types\.ts`/);
     assert.match(body, /파일 1개, 2곳이 깨진다/);
+  });
+});
+
+describe("설정과 연속 기록", () => {
+  const empty = { fileCount: 1, changedLineCount: 5, siteCount: 0, alarms: [], burrowBreaks: [], elapsedMs: 0 };
+
+  it("무경보면 연속 기록을 함께 보여 준다", () => {
+    assert.match(formatReport(empty, { persona: true, streak: 12 }), /무경보 12번째 순찰/);
+  });
+
+  it("페르소나를 끄면 아이콘 없이 담백하게", () => {
+    const report = formatReport(empty, { persona: false });
+    assert.doesNotMatch(report, /[🌅🌙🚨]/u);
+    assert.match(report, /크리티컬 없음/);
+  });
+
+  it("연속 기록은 경보가 나면 0으로, 같은 커밋은 한 번만 센다", () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-streak-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+    git("init", "-q");
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "a");
+    assert.equal(recordPatrol(dir, true), 1);
+    assert.equal(recordPatrol(dir, true), 1);
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "b");
+    assert.equal(recordPatrol(dir, true), 2);
+    assert.equal(recordPatrol(dir, false), 0);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("설정 파일이 없으면 기본값, 있으면 읽는다", () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-config-")));
+    assert.deepEqual(readConfig(dir), { persona: true });
+    mkdirSync(join(dir, ".mangbo"));
+    writeFileSync(join(dir, ".mangbo", "config.json"), JSON.stringify({ persona: false, model: "qwen3:14b" }));
+    assert.deepEqual(readConfig(dir), { persona: false, model: "qwen3:14b", base: undefined });
+    rmSync(dir, { recursive: true, force: true });
   });
 });
