@@ -14,6 +14,7 @@ All numbers use the default setup (`qwen3.5:9b`, unanimous 3 votes, detectors on
 | Alarms on real PRs | 2, **both real bugs** | every alarm opened and classified by hand |
 | Burrow Map false positives | **0 across 24 PRs** | same replay |
 | Public repositories (250 PRs) | first pass: 5 alarms (0 real, 1 debatable, 4 false) and a Burrow Map flood in 2 PRs · after fixes: 6 alarms (0 real, 3 debatable, 2 false, 1 fixed since), Burrow Map 0 | replay 50 PRs each of 5 open-source repositories |
+| Unseen repositories (250 PRs) | first pass, nothing changed while measuring: 10 alarms (**0 real**, 2 debatable, 8 false) | replay 50 PRs each of 5 more repositories |
 | Unseen open source | excalidraw: 47 of 54 spots settled without the model, 6 alarms (0 real, 2 debatable, 4 false) | scan code the rules were never tuned on |
 
 ## How we measure
@@ -62,6 +63,28 @@ What remains:
 - **Debatable (3)**: components that take HTML or CSS through a prop (`<Prose html>` in commerce, the shadcn chart's color `config`). The values in these projects come from the store admin or the developer, but the component alone can't show that. And a code-highlighting promise without `catch` in ai-chatbot, which only fails if a module chunk fails to load.
 - **False (2)**: excalidraw's font loading catches its own errors deep inside a custom `PromisePool`, four calls away. Mangbo doesn't follow it that far. How many of these alarms appear varies between runs (3, 0, 2), because the model decides them.
 
+#### Unseen repositories (2026-12-14)
+
+To check the fixes above, the same replay on five more projects. Mangbo was **not changed while measuring**, so the first-pass column is what it does on code it has never seen.
+
+| Repository | PRs | PRs with suspicious spots | Alarms (first pass) | Burrow Map |
+|---|---|---|---|---|
+| TanStack/query | 50 | 0 | 0 | 0 |
+| pmndrs/zustand | 50 | 0 | 0 | 0 |
+| mckaywrigley/chatbot-ui | 50 | 0 | 0 | 0 |
+| dubinc/dub | 50 | 4 | 3 false | 117 places (environment, see below) |
+| openstatusHQ/openstatus | 50 | 5 | 2 debatable, 5 false | 0 |
+| **Total** | **250** | **9** | **10: 0 real, 2 debatable, 8 false** | |
+
+- **Callbacks the receiving component handles (4)**: `<Form onSubmit={async (values) => { await save(values) }} />`, where `Form` awaits the promise inside its own `try`/`catch`. Mangbo looked only at the callback. It now follows the prop into the component, and settles the spot when every call of the prop is handled.
+- **Library calls that never reject (3)**: SWR's `mutate()` with no arguments (a refetch; SWR keeps fetcher errors as state) and react-hook-form's `trigger()` (returns `false`). Now known by package and signature, including renamed ones.
+- **A hook typed with an interface (1)**: `const { makeRequest: update } = useApiMutation()` stopped at the interface, which has no body. Mangbo now follows the object the hook returns.
+- **Debatable (2)**: a theme `<style>` built from validated values, and a search result that wraps unescaped matches of the site's own docs in `<mark>`.
+- **Burrow Map in dub**: dependencies were installed without scripts, so `prisma generate` never ran and hundreds of files already lacked types before any change. Comparing types in that state is meaningless, so Mangbo now skips the Burrow Map's type check and says why when many files already fail to find dependency types.
+- **Out of memory**: an openstatus PR that changed five packages at once ran out of memory. Mangbo now patrols one package at a time and releases it (peak 3.45 GB).
+
+After these fixes, dub and openstatus were replayed again: **2 alarms, both the debatable ones above; 0 false**, and the Burrow Map reported 0 places in dub (it explained the skip instead). These numbers come from data the fixes were made on, so they are not an unseen measurement.
+
 ### 2. Scanning unseen code: the false-positive burden
 
 We patrol entire mature open-source codebases that the rules were never tuned on. Mature code is mostly healthy, so nearly every alarm is a false-positive candidate. Every alarm is opened by hand and classified as **real / debatable / false**.
@@ -97,7 +120,7 @@ Bigger models catch more and cry wolf more. Mangbo defaults to the model with th
 
 ## What we don't know yet
 
-- **Unseen validation after the fixes.** The 250 public PRs were used to fix Mangbo, so a fresh set of repositories is needed to confirm the numbers.
+- **Unseen validation after the second round of fixes.** The unseen repositories above were then used to fix Mangbo too, so the next check needs yet another set.
 - **Recall on real code is not measured.** PR replay shows whether Mangbo cried wolf, not whether it missed something. On 5 real bug-fix commits, it missed 2 of 3 (one outside the rules' scope, one missed by the model).
 - **Verdicts vary a little between runs** because the model samples. Unanimous voting reduces this, but not to zero.
 - **There are only three rules.** Mangbo chose to be narrow and right rather than broad.
