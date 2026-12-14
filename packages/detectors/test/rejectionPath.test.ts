@@ -85,6 +85,41 @@ function f() { void copy("a"); }`;
     assert.equal(severity(code, 4), "minor");
   });
 
+  it("실패를 toast로 알리고 다시 던지는 함수는 경미 (documenso signField)", () => {
+    const code = `declare function toast(o: object): void;
+async function signField(id: number) {
+  try { await fetch("/sign/" + id); } catch (err) { toast({ title: "Error" }); throw err; }
+}
+function f() { void signField(1); }`;
+    assert.equal(severity(code, 5), "minor");
+  });
+
+  it("알리지 않고 다시 던지거나 try 밖에 await가 있으면 크리티컬", () => {
+    const silent = `async function signField(id: number) {
+  try { await fetch("/sign/" + id); } catch (err) { console.error(err); throw err; }
+}
+function f() { void signField(1); }`;
+    assert.equal(severity(silent, 4), "critical");
+    const outside = `declare function toast(o: object): void;
+async function signField(id: number) {
+  await fetch("/prepare");
+  try { await fetch("/sign/" + id); } catch (err) { toast({}); throw err; }
+}
+function f() { void signField(1); }`;
+    assert.equal(severity(outside, 6), "critical");
+  });
+
+  it("onError가 있는 useMutation의 mutateAsync는 경미, 없으면 크리티컬", () => {
+    const code = (options: string) => `declare function useMutation(o: object): { mutateAsync: (v: number) => Promise<void> };
+declare function toast(o: object): void;
+function f() {
+  const { mutateAsync: resend } = useMutation({ mutationFn: (v: number) => fetch("/" + v).then(() => {}), ${options} });
+  void resend(1);
+}`;
+    assert.equal(severity(code(`onError: () => toast({})`), 5), "minor");
+    assert.equal(severity(code(""), 5), "critical");
+  });
+
   it("데이터 로딩이 실패할 수 있으면 크리티컬", () => {
     const code = `async function load() { const r = await fetch("/a"); return r.json(); }
 function f() { load().then((data) => console.log(data)); }`;
