@@ -7,6 +7,7 @@ import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLin
 import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
 import { findBoundaryBreaks } from "../../detectors/src/burrow/boundaryBreaks.ts";
+import { findParamBreaks } from "../../detectors/src/burrow/paramBreaks.ts";
 import { buildSnapshots, checkTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import {
   type ConfigCache,
@@ -164,7 +165,12 @@ function projectBreaks(
   }
   return {
     breaks: [
-      ...[...typeCheck.breaks, ...findPairBreaks(snapshots), ...findBoundaryBreaks(snapshots, new Set(input.changedFiles))].map(toBreak),
+      ...[
+        ...typeCheck.breaks,
+        ...findPairBreaks(snapshots),
+        ...findBoundaryBreaks(snapshots, new Set(input.changedFiles)),
+        ...findParamBreaks(snapshots, new Set(input.changedFiles)),
+      ].map(toBreak),
       ...flowBreaks,
     ],
     notices,
