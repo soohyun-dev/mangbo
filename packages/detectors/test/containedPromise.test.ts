@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, describe, it } from "node:test";
 import { HOLDOUT_CASES } from "../../eval/holdout/cases.ts";
 import { CASES } from "../../eval/m0/cases.ts";
 import { REAL_CASES } from "../../eval/real/cases.ts";
 import { detectContainedPromises } from "../src/containedPromise.ts";
-import { typedSnippet } from "../src/index.ts";
+import { projectProgram, typedSnippet } from "../src/index.ts";
 
 function provenSafe(code: string): boolean {
   const { sourceFile, checker } = typedSnippet(code);
@@ -117,5 +120,68 @@ describe("호출 대상을 따라가 reject하지 않음을 증명", () => {
     for (const testCase of buggy) {
       assert.equal(provenSafe(testCase.code), false, `${testCase.id}가 안전으로 증명됨`);
     }
+  });
+});
+
+describe("실패를 내부에서 처리하는 라이브러리 호출", () => {
+  const dirs: string[] = [];
+  after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+  /** 가짜 swr·react-hook-form 선언이 있는 프로젝트에서 page.tsx의 안전 신호 줄 */
+  function safeLines(code: string): number[] {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-library-")));
+    dirs.push(dir);
+    const files: Record<string, string> = {
+      "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, jsx: "preserve", module: "esnext", moduleResolution: "bundler", types: [] } }),
+      "node_modules/swr/package.json": JSON.stringify({ name: "swr", types: "index.d.ts" }),
+      "node_modules/swr/index.d.ts":
+        "export type KeyedMutator<Data> = (data?: Data | Promise<Data>) => Promise<Data | undefined>;\nexport default function useSWR<Data>(key: string): { data?: Data; mutate: KeyedMutator<Data> };\n",
+      "node_modules/react-hook-form/package.json": JSON.stringify({ name: "react-hook-form", types: "index.d.ts" }),
+      "node_modules/react-hook-form/index.d.ts":
+        "export type UseFormTrigger = (name?: string) => Promise<boolean>;\nexport declare function useForm(): { trigger: UseFormTrigger };\n",
+      "page.tsx": code,
+    };
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    const program = projectProgram(dir, [join(dir, "page.tsx")]);
+    const sourceFile = program.getSourceFile(join(dir, "page.tsx"))!;
+    return detectContainedPromises(sourceFile, program.getTypeChecker()).map((signal) => signal.line);
+  }
+
+  it("SWR의 인자 없는 mutate()는 이름을 바꿔 받아도 reject하지 않는다", () => {
+    const code = `import useSWR from "swr";
+export function Page() {
+  const { mutate } = useSWR<number>("/a");
+  const { mutate: refreshCount } = useSWR<number>("/count");
+  return <button onClick={async () => {
+    await Promise.all([mutate(), refreshCount()]);
+  }} />;
+}`;
+    assert.deepEqual(safeLines(code), [6]);
+  });
+
+  it("데이터를 넘기는 mutate(data)는 그 실패를 다시 던지므로 모른다", () => {
+    const code = `import useSWR from "swr";
+declare function save(): Promise<number>;
+export function Page() {
+  const { mutate } = useSWR<number>("/a");
+  return <button onClick={async () => {
+    await mutate(save());
+  }} />;
+}`;
+    assert.deepEqual(safeLines(code), []);
+  });
+
+  it("react-hook-form trigger()는 검증 실패를 false로 돌려준다", () => {
+    const code = `import { useForm } from "react-hook-form";
+export function Page() {
+  const form = useForm();
+  return <button onClick={async () => {
+    if (!(await form.trigger("email"))) return;
+  }} />;
+}`;
+    assert.deepEqual(safeLines(code), [5]);
   });
 });
