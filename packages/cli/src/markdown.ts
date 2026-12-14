@@ -62,6 +62,7 @@ export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plai
     COMMENT_MARKER,
     "### 망보 순찰 보고",
     `🌅 교대 완료. 파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 순찰.`,
+    ...(summary.notices ?? []).map((notice) => `> ⚠️ ${notice}`),
     ...[...breakGroups].map(([cause, breaks]) => breakBlock(cause, breaks, link)),
     ...critical.map((alarm) => alarmBlock(alarm, link)),
   ];

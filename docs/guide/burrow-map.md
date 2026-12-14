@@ -113,6 +113,36 @@ const theme = useContext(ThemeContext);   // 🐍 이제 null
 
 ---
 
+## 적어 둔 흐름
+
+코드만 보고는 알 수 없는 "이건 꼭 이어져 있어야 한다"를 직접 적어 둘 수 있습니다. `.mangbo/config.json`:
+
+```json
+{
+  "flows": [
+    {
+      "name": "회차 데이터 로딩",
+      "steps": ["src/lib/lotto/useDraws.ts#useDraws", "src/lib/lotto/loadDrawsClient.ts#loadDrawsClient"]
+    }
+  ]
+}
+```
+
+- 단계는 `저장소 기준 경로#export 이름`입니다. 앞 단계 함수가 다음 단계에 **닿으면** 이어진 것으로 봅니다: 호출, 콜백으로 넘김(`.then(saveToken)`), JSX로 렌더.
+- 다른 함수를 거쳐도 됩니다. 거치는 함수는 3개까지 따라갑니다 (`login → handleSubmit → persist → writeStorage → saveToken`).
+- 변경 전에는 이어져 있었는데 지금 끊겼거나, 단계 함수가 사라졌으면 경보합니다.
+
+```
+🐍 땅 경보 — src/lib/lotto/useDraws.ts  (굴 지도)
+   흐름 `회차 데이터 로딩`이 끊겼다: `useDraws`이(가) 더 이상 `loadDrawsClient`까지 이어지지 않는다
+```
+
+설정이 코드와 맞지 않으면(없는 함수, 처음부터 이어지지 않는 단계) 경보 대신 `⚠️` 안내만 보여 주고 push를 막지 않습니다.
+
+**조건**: `tsconfig.json`이 있는 TypeScript 프로젝트
+
+---
+
 ## 측정
 
 | 검사 | 실험 (임시 복제본에서 일부러 끊음) | 실제 머지된 PR 24개 |
@@ -120,5 +150,6 @@ const theme = useContext(ThemeContext);   // 🐍 이제 null
 | 타입 끊김 | 필드 이름 1줄 변경 → 26개 파일 37곳, 4.7초 | 오탐 0 |
 | 링크 끊김 | `/stats` 페이지 삭제 → 링크 6곳, 2.4초 | 오탐 0 |
 | 끊긴 짝 | `dispatchEvent` 1줄 삭제 → 남은 리스너 1곳, 3.8초 | 오탐 0 |
+| 적어 둔 흐름 | `useDraws`가 `loadDrawsClient`를 더 이상 부르지 않게 변경 → 경보 1개 | — |
 
 자세한 내용은 [측정 기록](../M0-RESULTS.md#굴-지도-1단계-diff-밖에서-새로-깨진-타입-m2)에 있습니다.

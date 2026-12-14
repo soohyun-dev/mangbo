@@ -4,6 +4,7 @@ import ts from "typescript";
 import { assessSource } from "../../core/src/assess.ts";
 import { narrateInKorean } from "../../core/src/narrate.ts";
 import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
+import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
 import { buildSnapshots, findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import { parseSource, projectProgram, type Rule, type Site } from "../../detectors/src/index.ts";
@@ -16,6 +17,8 @@ export interface ReviewOptions {
   model: string;
   /** 적용할 규칙. 없으면 기본 규칙 */
   rules?: Rule[];
+  /** 굴 지도가 지킬 흐름 */
+  flows?: Flow[];
 }
 
 const REVIEWABLE = /\.(ts|tsx|js|jsx)$/;
@@ -27,10 +30,10 @@ const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$/;
  * 굴 지도 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러, 그리고 끊긴 짝(이벤트·Context).
  * 둘 다 변경 전·후 프로젝트를 타입 검사기로 비교하므로 tsconfig가 있는 TypeScript 프로젝트에서만 본다.
  */
-function typedBreaks(root: string, base: string, changed: string[]): BurrowBreak[] {
-  if (!ts.findConfigFile(root, ts.sys.fileExists)) return [];
+function typedBreaks(root: string, base: string, changed: string[], flows: Flow[]): BurrowFindings {
+  if (!ts.findConfigFile(root, ts.sys.fileExists)) return { breaks: [], notices: [] };
   const typed = changed.filter((file) => TYPED_SOURCE.test(file));
-  if (typed.length === 0) return [];
+  if (typed.length === 0) return { breaks: [], notices: [] };
 
   const input = {
     projectDir: root,
@@ -45,7 +48,12 @@ function typedBreaks(root: string, base: string, changed: string[]): BurrowBreak
     cause: relative(root, item.cause),
     via: item.path?.slice(1, -1).map((file) => relative(root, file)),
   });
-  return [...findTypeBreaks(input, snapshots), ...findPairBreaks(snapshots)].map(toBreak);
+  const flowCheck = findFlowBreaks(snapshots, root, flows, new Set(input.changedFiles));
+  const flowBreaks = flowCheck.breaks.map((item) => ({ ...toBreak(item), via: undefined }));
+  return {
+    breaks: [...[...findTypeBreaks(input, snapshots), ...findPairBreaks(snapshots)].map(toBreak), ...flowBreaks],
+    notices: flowCheck.problems,
+  };
 }
 
 /**
@@ -65,11 +73,18 @@ function routeBreaks(root: string, base: string, changed: string[]): BurrowBreak
 }
 
 /** 굴 지도: 이번 변경이 다른 곳에서 끊어 놓은 연결 */
-function burrowBreaks(cwd: string, base: string): BurrowBreak[] {
+interface BurrowFindings {
+  breaks: BurrowBreak[];
+  /** 경보가 아닌 안내 (예: 흐름 설정이 코드와 맞지 않음) */
+  notices: string[];
+}
+
+function burrowBreaks(cwd: string, base: string, flows: Flow[]): BurrowFindings {
   const root = realpathSync(cwd);
   const changed = changedFilesSince(base, root);
-  if (changed.length === 0) return [];
-  return [...typedBreaks(root, base, changed), ...routeBreaks(root, base, changed)];
+  if (changed.length === 0) return { breaks: [], notices: [] };
+  const typed = typedBreaks(root, base, changed, flows);
+  return { breaks: [...typed.breaks, ...routeBreaks(root, base, changed)], notices: typed.notices };
 }
 
 function overlapsChange(site: Site, ranges: LineRange[]): boolean {
@@ -119,6 +134,14 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
     0,
   );
-  const breaks = burrowBreaks(options.cwd, options.base);
-  return { fileCount: files.length, changedLineCount, siteCount, alarms, burrowBreaks: breaks, elapsedMs };
+  const burrow = burrowBreaks(options.cwd, options.base, options.flows ?? []);
+  return {
+    fileCount: files.length,
+    changedLineCount,
+    siteCount,
+    alarms,
+    burrowBreaks: burrow.breaks,
+    notices: burrow.notices,
+    elapsedMs,
+  };
 }
