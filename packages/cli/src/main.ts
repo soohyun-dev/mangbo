@@ -3,12 +3,15 @@
  * 망보 CLI
  *   mangbo init [--model=qwen3.5:9b] [--uninstall]   Ollama·모델 확인, push 전 훅 설치
  *   mangbo review [--base=main] [--model=qwen3.5:9b] [--keep-model]
+ *   mangbo pr <번호> [--post] [--model=qwen3.5:9b]      GitHub PR을 순찰하고, --post면 코멘트로 게시
  * 크리티컬 경보가 있으면 종료 코드 1 (push 전 훅에서 막는다). 경미한 경보는 보여 주기만 한다.
  */
 import { fileURLToPath } from "node:url";
 import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
 import { repositoryRoot } from "./diff.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
+import { blobLink, formatMarkdown } from "./markdown.ts";
+import { checkoutPullRequest, postReport, pullRequestInfo } from "./pullRequest.ts";
 import { blocksPush, formatReport } from "./report.ts";
 import { review } from "./review.ts";
 
@@ -16,7 +19,8 @@ const DEFAULT_BASE = "main";
 const DEFAULT_MODEL = "qwen3.5:9b";
 const USAGE = `사용:
   mangbo init [--model=${DEFAULT_MODEL}] [--uninstall]
-  mangbo review [--base=${DEFAULT_BASE}] [--model=${DEFAULT_MODEL}] [--keep-model]`;
+  mangbo review [--base=${DEFAULT_BASE}] [--model=${DEFAULT_MODEL}] [--keep-model]
+  mangbo pr <번호> [--post] [--model=${DEFAULT_MODEL}]`;
 
 function flag(args: string[], name: string): string | undefined {
   return args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -90,10 +94,45 @@ async function runInit(args: string[]): Promise<number> {
   return 0;
 }
 
+/**
+ * GitHub PR 순찰: PR 브랜치를 임시 폴더에 꺼내 머지 대상 브랜치와 비교한다.
+ * 기본은 마크다운 보고를 출력만 한다. --post면 PR 코멘트로 게시한다(이미 있으면 갱신).
+ */
+async function runPullRequest(args: string[]): Promise<number> {
+  const number = Number(args.find((arg) => !arg.startsWith("--")));
+  if (!Number.isInteger(number) || number <= 0) {
+    console.log(USAGE);
+    return 2;
+  }
+  const model = flag(args, "model") ?? DEFAULT_MODEL;
+  const repoRoot = repositoryRoot(process.cwd());
+  const pr = pullRequestInfo(number, repoRoot);
+  const checkout = checkoutPullRequest(pr, repoRoot);
+  try {
+    const summary = await review({ cwd: checkout.dir, base: checkout.base, model });
+    const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit));
+    if (!args.includes("--post")) {
+      console.log(body);
+      return 0;
+    }
+    const result = postReport(pr, body, repoRoot);
+    console.log(`📮 PR #${number}에 보초 일지를 ${result === "created" ? "남겼다" : "갱신했다"}.`);
+    return 0;
+  } catch (error) {
+    if (!(error instanceof ModelUnavailableError)) throw error;
+    console.log(`📡 ${error.message}. 순찰하지 못했다.`);
+    return 2;
+  } finally {
+    checkout.remove();
+    await unloadModel(model).catch(() => {});
+  }
+}
+
 async function main(): Promise<number> {
   const [command, ...args] = process.argv.slice(2);
   if (command === "review") return runReview(args);
   if (command === "init") return runInit(args);
+  if (command === "pr") return runPullRequest(args);
   console.log(USAGE);
   return command === undefined || command === "--help" ? 0 : 2;
 }

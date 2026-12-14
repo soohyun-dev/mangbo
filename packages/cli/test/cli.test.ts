@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseUnifiedDiff } from "../src/diff.ts";
 import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
-import { blocksPush, formatReport, groupBreaksByCause } from "../src/report.ts";
+import { blobLink, COMMENT_MARKER, formatMarkdown } from "../src/markdown.ts";
+import { blocksPush, type BurrowBreak, type FileAlarm, formatReport, groupBreaksByCause } from "../src/report.ts";
 
 describe("diff 파싱", () => {
   it("파일별로 추가·수정된 줄 범위를 모은다", () => {
@@ -155,5 +156,51 @@ describe("굴 지도 묶기", () => {
     assert.match(report, /파일 3개, 7곳이 깨진다/);
     assert.match(report, /외 2곳/);
     assert.match(report, /경보 1건/);
+  });
+});
+
+describe("PR 코멘트", () => {
+  const summary = (alarms: FileAlarm[], burrowBreaks: BurrowBreak[] = []) => ({
+    fileCount: 2,
+    changedLineCount: 30,
+    siteCount: 2,
+    alarms,
+    burrowBreaks,
+    elapsedMs: 0,
+  });
+  const alarm = (severity: "critical" | "minor", file: string): FileAlarm => ({
+    file,
+    assessment: {
+      site: { ruleId: "unhandled-promise", startLine: 12, endLine: 12, question: "" },
+      confirmed: true,
+      votesCast: 3,
+      failureScenario: "실패하면 로딩 상태에 멈춘다.",
+      elapsedMs: 0,
+      decidedBy: "model",
+      severity,
+    },
+  });
+
+  it("표시로 시작하고, 경보가 없으면 근무 이상 무", () => {
+    const body = formatMarkdown(summary([]));
+    assert.ok(body.startsWith(COMMENT_MARKER));
+    assert.match(body, /망보 근무 이상 무/);
+  });
+
+  it("크리티컬은 펼치고 경미는 접으며, 위치는 PR 커밋의 코드로 링크한다", () => {
+    const body = formatMarkdown(
+      summary([alarm("critical", "src/useDraws.ts"), alarm("minor", "src/Copy.tsx")]),
+      blobLink("https://github.com/o/r", "abc123"),
+    );
+    assert.match(body, /\*\*🐍 땅 경보\*\* — \[`src\/useDraws\.ts:12`\]\(https:\/\/github\.com\/o\/r\/blob\/abc123\/src\/useDraws\.ts#L12\)/);
+    assert.match(body, /<details><summary>📝 경미 1건/);
+    assert.match(body, /경보 1건/);
+  });
+
+  it("굴 지도 경보는 원인 파일별로 묶는다", () => {
+    const breaks = [1, 2].map((line) => ({ file: "src/page.ts", line, message: "Property 'bonus' does not exist.", cause: "src/types.ts" }));
+    const body = formatMarkdown(summary([], breaks));
+    assert.match(body, /굴 지도\)\*\* — `src\/types\.ts`/);
+    assert.match(body, /파일 1개, 2곳이 깨진다/);
   });
 });
