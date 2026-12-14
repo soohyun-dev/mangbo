@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 export interface LineRange {
   start: number;
@@ -81,4 +83,16 @@ export function fileAtBase(base: string, file: string, cwd: string): string | un
   } catch {
     return undefined;
   }
+}
+
+/** 기준 시점(머지 베이스)의 저장소 파일 목록 */
+export function filesAtBase(base: string, cwd: string): string[] {
+  return git(["ls-tree", "-r", "--name-only", mergeBase(base, cwd)], cwd).split("\n").filter(Boolean);
+}
+
+/** 지금 작업 폴더의 저장소 파일 목록 (무시 파일 제외, 지운 파일 제외) */
+export function filesNow(cwd: string): string[] {
+  return git(["ls-files", "--cached", "--others", "--exclude-standard"], cwd)
+    .split("\n")
+    .filter((file) => file && existsSync(join(cwd, file)));
 }
