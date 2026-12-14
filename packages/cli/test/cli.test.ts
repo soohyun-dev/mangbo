@@ -9,7 +9,7 @@ import { readConfig } from "../src/config.ts";
 import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
 import { recordPatrol } from "../src/streak.ts";
 import { blobLink, COMMENT_MARKER, formatMarkdown } from "../src/markdown.ts";
-import { blocksPush, type BurrowBreak, type FileAlarm, formatReport, groupBreaksByCause } from "../src/report.ts";
+import { blocksPush, breakLocation, type BurrowBreak, type FileAlarm, formatReport, groupBreaksByCause } from "../src/report.ts";
 
 describe("diff 파싱", () => {
   it("파일별로 추가·수정된 줄 범위를 모은다", () => {
@@ -244,5 +244,15 @@ describe("설정과 연속 기록", () => {
     writeFileSync(join(dir, ".mangbo", "config.json"), JSON.stringify({ persona: false, model: "qwen3:14b" }));
     assert.deepEqual(readConfig(dir), { persona: false, model: "qwen3:14b", base: undefined });
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("연쇄 경보", () => {
+  it("거쳐 온 파일이 있으면 깨진 곳에서 원인 쪽으로 보여 준다", () => {
+    const chained = { file: "src/page.ts", line: 2, message: "Expected 2 arguments.", cause: "src/draws.ts", via: ["src/format.ts", "src/index.ts"] };
+    assert.equal(breakLocation(chained), "src/page.ts:2  ← src/index.ts ← src/format.ts");
+    assert.equal(breakLocation({ ...chained, via: [] }), "src/page.ts:2");
+    const body = formatMarkdown({ fileCount: 1, changedLineCount: 1, siteCount: 0, alarms: [], burrowBreaks: [chained], elapsedMs: 0 });
+    assert.match(body, /`src\/page\.ts:2` ← `src\/index\.ts` ← `src\/format\.ts`/);
   });
 });

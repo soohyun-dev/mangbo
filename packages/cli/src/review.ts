@@ -36,11 +36,13 @@ function typedBreaks(root: string, base: string, changed: string[]): BurrowBreak
     baseContent: (file: string) => fileAtBase(base, relative(root, file), root),
   };
   const snapshots = buildSnapshots(input);
-  return [...findTypeBreaks(input, snapshots), ...findPairBreaks(snapshots)].map((found) => ({
-    file: relative(root, found.file),
-    line: found.line,
-    message: found.message,
-    cause: relative(root, found.cause),
+  const found = [...findTypeBreaks(input, snapshots), ...findPairBreaks(snapshots)];
+  return found.map((item) => ({
+    file: relative(root, item.file),
+    line: item.line,
+    message: item.message,
+    cause: relative(root, item.cause),
+    via: "path" in item ? item.path.slice(1, -1).map((file) => relative(root, file)) : undefined,
   }));
 }
 

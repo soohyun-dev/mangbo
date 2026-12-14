@@ -12,6 +12,14 @@ export interface BurrowBreak {
   message: string;
   /** 이 파일까지 import로 이어지는 바뀐 파일 */
   cause: string;
+  /** 바뀐 파일에서 이 파일까지 거쳐 온 파일들 (양 끝 제외). 직접 이어지면 비어 있다 */
+  via?: string[];
+}
+
+/** 깨진 곳 한 줄: 거쳐 온 파일이 있으면 연쇄를 함께 보여 준다 */
+export function breakLocation(typeBreak: BurrowBreak): string {
+  const via = typeBreak.via?.length ? `  ← ${[...typeBreak.via].reverse().join(" ← ")}` : "";
+  return `${typeBreak.file}:${typeBreak.line}${via}`;
 }
 
 export interface ReviewSummary {
@@ -87,7 +95,7 @@ export function mostCommonMessage(breaks: BurrowBreak[]): string {
 /** 굴 지도 경보: 컴파일러로 확정한 것이라 크리티컬이다 */
 function formatBreakGroup(cause: string, breaks: BurrowBreak[]): string {
   const fileCount = new Set(breaks.map((typeBreak) => typeBreak.file)).size;
-  const shown = breaks.slice(0, SHOWN_BREAK_LOCATIONS).map((typeBreak) => `   · ${typeBreak.file}:${typeBreak.line}`);
+  const shown = breaks.slice(0, SHOWN_BREAK_LOCATIONS).map((typeBreak) => `   · ${breakLocation(typeBreak)}`);
   const rest = breaks.length - shown.length;
   return [
     `🐍 땅 경보 — ${cause}  (굴 지도)`,
@@ -121,7 +129,7 @@ function formatPlain(summary: ReviewSummary): string {
   const lines = [`파일 ${summary.fileCount}개, 변경 ${summary.changedLineCount}줄 검사.`];
   for (const [cause, breaks] of breakGroups) {
     lines.push(`[크리티컬] ${cause} 변경으로 다른 파일 ${breaks.length}곳의 타입이 깨짐: ${mostCommonMessage(breaks)}`);
-    for (const typeBreak of breaks.slice(0, SHOWN_BREAK_LOCATIONS)) lines.push(`  ${typeBreak.file}:${typeBreak.line}`);
+    for (const typeBreak of breaks.slice(0, SHOWN_BREAK_LOCATIONS)) lines.push(`  ${breakLocation(typeBreak)}`);
   }
   for (const { file, assessment } of critical) {
     lines.push(`[크리티컬] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
