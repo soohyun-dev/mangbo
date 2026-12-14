@@ -14,6 +14,6 @@ export function detectInlineListenerRemoval(sourceFile: ts.SourceFile): Signal[]
       ruleId: "effect-cleanup",
       kind: "alarm",
       line: lineOf(sourceFile, call),
-      message: "removeEventListener에 새로 만든 함수를 넘겨, 등록된 리스너가 해제되지 않습니다.",
+      message: "`removeEventListener`에 새로 만든 함수를 넘겨 등록한 리스너가 해제되지 않는다.",
     }));
 }
