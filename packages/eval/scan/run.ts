@@ -26,6 +26,7 @@ interface ScanAlarm {
   line: number;
   ruleId: string;
   decidedBy: SiteAssessment["decidedBy"];
+  severity: SiteAssessment["severity"];
   scenario: string;
 }
 
@@ -61,15 +62,20 @@ async function main(): Promise<void> {
         line: assessment.site.startLine,
         ruleId: assessment.site.ruleId,
         decidedBy: assessment.decidedBy,
+        severity: assessment.severity,
         scenario: assessment.failureScenario,
       };
       alarms.push(alarm);
-      console.log(`🚨 ${alarm.file}:${alarm.line} [${alarm.ruleId}] ${alarm.scenario}`);
+      const icon = alarm.severity === "minor" ? "📝" : "🚨";
+      console.log(`${icon} ${alarm.file}:${alarm.line} [${alarm.ruleId}] ${alarm.scenario}`);
     }
   }
 
   console.log(`\n# 스캔: ${root}`);
-  console.log(`파일 ${files.length}개 · 의심 지점 ${siteCount}개 (LLM 판정 ${judgedByModel}개) · 경보 ${alarms.length}개`);
+  const minorCount = alarms.filter((alarm) => alarm.severity === "minor").length;
+  console.log(
+    `파일 ${files.length}개 · 의심 지점 ${siteCount}개 (LLM 판정 ${judgedByModel}개) · 경보 ${alarms.length - minorCount}개 · 경미 ${minorCount}개`,
+  );
   console.log(`LLM 판정 시간 ${(elapsedMs / 1000).toFixed(0)}초`);
 
   if (outFlag) writeFileSync(outFlag.slice("--out=".length), JSON.stringify(alarms, null, 2));

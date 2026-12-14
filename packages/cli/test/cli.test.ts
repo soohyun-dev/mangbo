@@ -61,6 +61,7 @@ describe("리포트", () => {
             failureScenario: "로딩이 실패하면 화면이 계속 로딩 상태로 남는다.",
             elapsedMs: 0,
             decidedBy: "model",
+            severity: "critical",
           },
         },
       ],
@@ -68,5 +69,31 @@ describe("리포트", () => {
     assert.match(report, /🐍 땅 경보 — src\/useDraws\.ts:12/);
     assert.match(report, /3표 일치/);
     assert.match(report, /경보 1건/);
+  });
+
+  it("경미한 경보는 따로 묶고, 크리티컬이 없으면 근무 이상 무로 끝낸다", () => {
+    const report = formatReport({
+      fileCount: 1,
+      siteCount: 1,
+      elapsedMs: 0,
+      alarms: [
+        {
+          file: "src/CopyButton.tsx",
+          assessment: {
+            site: { ruleId: "unhandled-promise", startLine: 12, endLine: 12, question: "" },
+            confirmed: true,
+            votesCast: 3,
+            failureScenario: "복사가 실패하면 피드백이 없다.",
+            elapsedMs: 0,
+            decidedBy: "model",
+            severity: "minor",
+          },
+        },
+      ],
+    });
+    assert.match(report, /📝 경미 1건/);
+    assert.match(report, /src\/CopyButton\.tsx:12/);
+    assert.match(report, /망보 근무 이상 무/);
+    assert.doesNotMatch(report, /🚨/);
   });
 });
