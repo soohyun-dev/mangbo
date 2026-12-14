@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { isFunctionLiteral, lineOf, visitDescendants, visitWithinFunction } from "../ast.ts";
+import { calleeName, isFunctionLiteral, lineOf, visitDescendants, visitWithinFunction } from "../ast.ts";
 import { isUnhandledThenChain } from "../promiseChain.ts";
 import type { Site } from "./site.ts";
 
@@ -51,6 +51,15 @@ function findAsyncFunction(sourceFile: ts.SourceFile, name: string): AsyncFuncti
   });
   const isAsync = found?.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
   return isAsync ? found : undefined;
+}
+
+/**
+ * 이벤트 속성 값에서 실제로 실행되는 핸들러. `onSubmit={handleSubmit(async (data) => …)}`(react-hook-form)는
+ * 감싼 함수가 핸들러다: handleSubmit은 그 함수가 던진 오류를 다시 던진다.
+ */
+function handlerOf(value: ts.Expression): ts.Expression {
+  if (ts.isCallExpression(value) && calleeName(value) === "handleSubmit" && value.arguments[0]) return value.arguments[0];
+  return value;
 }
 
 /** 이벤트 핸들러로 넘긴 async 함수 안에서 try 밖에 있는 첫 await */
@@ -116,7 +125,7 @@ export function findPromiseSiteTargets(sourceFile: ts.SourceFile): PromiseSiteTa
       targets.push({ node, promise: node.expression, description: "`void` discards the returned promise." });
     }
     if (ts.isJsxExpression(node) && node.expression && isEventHandlerValue(node.expression)) {
-      const unguarded = unguardedAwaitInHandler(sourceFile, node.expression);
+      const unguarded = unguardedAwaitInHandler(sourceFile, handlerOf(node.expression));
       if (unguarded) {
         targets.push({
           node: unguarded,

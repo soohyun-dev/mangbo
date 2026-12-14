@@ -34,6 +34,16 @@ describe("오픈 리다이렉트 지점", () => {
   "use server";
   redirect(String(formData.get("redirectTo")));
 }`,
+      // nuqs로 읽은 URL 쿼리 상태 (openstatus onboarding)
+      `function Onboarding() {
+  const [{ step, callbackUrl }, setSearchParams] = useQueryStates(parsers);
+  const router = useRouter();
+  useEffect(() => { if (callbackUrl) router.push(callbackUrl); }, [callbackUrl]);
+}`,
+      `function Login() {
+  const [next] = useQueryState("next");
+  window.location.href = next ?? "/";
+}`,
       // origin 뒤에 붙이면 next=@evil.com으로 https://site@evil.com이 된다
       `export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
