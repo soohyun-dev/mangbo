@@ -27,6 +27,24 @@ describe("호출 대상을 따라가 reject하지 않음을 증명", () => {
     assert.equal(provenSafe(code), true);
   });
 
+  it("반환 타입을 인터페이스로 적은 훅도 실제로 돌려주는 함수를 따라간다 (dub useApiMutation)", () => {
+    const hook = (body: string) => `
+      declare function useCallback<T>(f: T, deps: unknown[]): T;
+      declare function toast(message: string): void;
+      interface Mutation { isSubmitting: boolean; makeRequest: (endpoint: string) => Promise<void> }
+      function useApiMutation(): Mutation {
+        const makeRequest = useCallback(async (endpoint: string) => { ${body} }, []);
+        return { isSubmitting: false, makeRequest };
+      }
+      export function Settings() {
+        const { makeRequest: updateGroup } = useApiMutation();
+        const save = async () => { await updateGroup("/api/groups/1"); };
+        return <button onClick={save} />;
+      }`;
+    assert.equal(provenSafe(hook(`try { await fetch(endpoint); } catch (error) { toast("Failed"); }`)), true);
+    assert.equal(provenSafe(hook(`await fetch(endpoint);`)), false);
+  });
+
   it("catch에서 다시 던지면 증명되지 않는다", () => {
     const code = `
       async function load() {
