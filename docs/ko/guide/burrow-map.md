@@ -128,7 +128,7 @@ const theme = useContext(ThemeContext);   // 🐍 이제 null
 <SaveButton onSave={() => revalidate()} />   // 🐍 SaveButton은 "use client"
 ```
 
-- 서버 컴포넌트는 `app/`의 `page`, `layout`, `template`, `default`, `not-found`, `loading`에서 import를 따라가며 `"use client"` 파일 전까지 닿는 파일입니다.
+- 서버 컴포넌트는 렌더 관계로 찾습니다: `app/`의 `page`, `layout`, `template`, `default`, `not-found`, `loading`의 기본 내보내기에서 시작해, JSX로 렌더하는 컴포넌트를 `"use client"` 파일의 컴포넌트를 만나기 전까지 따라갑니다. 서버 파일이 어떤 모듈에서 상수만 가져다 쓴다고 그 모듈의 컴포넌트가 서버 컴포넌트가 되지는 않습니다.
 - 반대쪽이 바뀌어도 잡습니다: 공용 컴포넌트에 `"use client"`를 붙였는데 서버 컴포넌트가 여전히 함수를 넘기는 경우.
 - 서버 액션은 넘어갈 수 있습니다: `"use server"` 파일의 함수, 또는 본문 맨 위에 `"use server"`가 있는 함수.
 - 프로젝트 안의 클라이언트 컴포넌트만, 그리고 JSX에 바로 쓰거나 프로젝트에 소문자 이름으로 선언한 함수만 판단합니다. 대문자 이름은 컴포넌트일 수 있고, 라이브러리 컴포넌트는 따라가지 않습니다.

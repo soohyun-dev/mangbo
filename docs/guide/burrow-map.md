@@ -128,7 +128,7 @@ Test and story files (`*.test.*`, `*.spec.*`, `*.stories.*`, `__tests__/`) are e
 <SaveButton onSave={() => revalidate()} />   // 🐍 SaveButton is "use client"
 ```
 
-- Server components are the files reached from `app/`'s `page`, `layout`, `template`, `default`, `not-found` and `loading` by following imports, up to a `"use client"` file.
+- Server components are found by following what renders what: starting from the default export of `app/`'s `page`, `layout`, `template`, `default`, `not-found` and `loading`, through the components they render in JSX, up to a component from a `"use client"` file. A server file that only imports a constant from a module does not make that module's components server components.
 - It is also caught when the change is on the other side: a shared component gains `"use client"` while a server component still passes it a function.
 - Server Actions can cross: functions in a `"use server"` file, or with `"use server"` at the top of their body.
 - Only client components from the project itself, and only functions written inline or declared in the project with a lowercase name, are judged. Capitalized names may be components, and library components are not followed.
