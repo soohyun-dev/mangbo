@@ -44,6 +44,9 @@ export function detectSerializedDomHtml(sourceFile: ts.SourceFile, checker?: ts.
       ruleId: "html-injection",
       kind: "safe" as const,
       line: lineOf(sourceFile, target.node),
-      message: "이미 만들어진 DOM 요소를 직렬화한 값이라 입력이 스크립트로 바뀌지 않는다.",
+      message: {
+        en: "The value serializes an existing DOM element, so input cannot turn into script.",
+        ko: "이미 만들어진 DOM 요소를 직렬화한 값이라 입력이 스크립트로 바뀌지 않는다.",
+      },
     }));
 }

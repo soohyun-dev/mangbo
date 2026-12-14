@@ -5,7 +5,7 @@ import { detectEffectReturnsSubscription } from "./effectReturnsSubscription.ts"
 import { detectInlineListenerRemoval } from "./inlineListenerRemoval.ts";
 import { detectMissingRejectionPaths, promiseSiteSeverity, type Severity } from "./rejectionPath.ts";
 import { detectSerializedDomHtml } from "./serializedDomHtml.ts";
-import type { Signal, SignalKind } from "./signal.ts";
+import type { Message, Signal, SignalKind } from "./signal.ts";
 import { findEffectSites } from "./sites/effectSites.ts";
 import { findHtmlSinkSites } from "./sites/htmlSinkSites.ts";
 import { findPromiseSites } from "./sites/promiseSites.ts";
@@ -32,7 +32,8 @@ export type RuleSite = Omit<Site, "ruleId">;
 export interface RuleSignal {
   kind: SignalKind;
   line: number;
-  message: string;
+  /** 문자열 하나, 또는 { en, ko } */
+  message: Message;
 }
 
 /**

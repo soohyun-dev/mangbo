@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import ts from "typescript";
+import type { Localized } from "../signal.ts";
 import { isProjectSource, type Snapshots } from "./typeBreaks.ts";
 
 /**
@@ -20,7 +21,7 @@ export interface FlowBreak {
   /** 끊긴 연결의 앞 단계 선언 위치 (절대 경로) */
   file: string;
   line: number;
-  message: string;
+  message: Localized;
   /** 변경 전 경로에서 이번에 바뀐 첫 파일 (없으면 앞 단계 파일) */
   cause: string;
   /** 변경 전에 이어지던 경로 (앞 단계 → 거친 함수들 → 다음 단계, 절대 경로) */
@@ -30,7 +31,7 @@ export interface FlowBreak {
 export interface FlowCheck {
   breaks: FlowBreak[];
   /** 흐름 설정 자체의 문제: 변경 전에도 없던 단계 등. 경보가 아니라 안내다 */
-  problems: string[];
+  problems: Localized[];
 }
 
 /** 거쳐 갈 함수 수: login → (handleSubmit → persist → writeStorage) → saveToken */
@@ -122,7 +123,7 @@ export function findFlowBreaks(
   changedFiles: Set<string>,
 ): FlowCheck {
   const breaks: FlowBreak[] = [];
-  const problems: string[] = [];
+  const problems: Localized[] = [];
   const baseChecker = snapshots.base.getTypeChecker();
   const headChecker = snapshots.head.getTypeChecker();
 
@@ -131,12 +132,19 @@ export function findFlowBreaks(
       const [fromStep, toStep] = [flow.steps[index], flow.steps[index + 1]];
       const before = { from: resolveStep(snapshots.base, projectDir, fromStep), to: resolveStep(snapshots.base, projectDir, toStep) };
       if (!before.from || !before.to) {
-        problems.push(`흐름 \`${flow.name}\`: ${!before.from ? fromStep : toStep}을(를) 찾지 못했다`);
+        const step = !before.from ? fromStep : toStep;
+        problems.push({
+          en: `Flow \`${flow.name}\`: could not find ${step}`,
+          ko: `흐름 \`${flow.name}\`: ${step}을(를) 찾지 못했다`,
+        });
         continue;
       }
       const basePath = reach(before.from.declaration, before.to.declaration, baseChecker);
       if (!basePath) {
-        problems.push(`흐름 \`${flow.name}\`: \`${before.from.name}\`에서 \`${before.to.name}\`까지 이어지지 않는다`);
+        problems.push({
+          en: `Flow \`${flow.name}\`: \`${before.from.name}\` does not reach \`${before.to.name}\``,
+          ko: `흐름 \`${flow.name}\`: \`${before.from.name}\`에서 \`${before.to.name}\`까지 이어지지 않는다`,
+        });
         continue;
       }
 
@@ -148,7 +156,10 @@ export function findFlowBreaks(
         breaks.push({
           file: missing.declaration.getSourceFile().fileName,
           line: lineOf(missing.declaration),
-          message: `흐름 \`${flow.name}\`의 단계 \`${missing.name}\`이(가) 사라졌다`,
+          message: {
+            en: `Step \`${missing.name}\` of flow \`${flow.name}\` is gone`,
+            ko: `흐름 \`${flow.name}\`의 단계 \`${missing.name}\`이(가) 사라졌다`,
+          },
           cause,
           route: files,
         });
@@ -158,7 +169,10 @@ export function findFlowBreaks(
       breaks.push({
         file: now.from!.declaration.getSourceFile().fileName,
         line: lineOf(now.from!.declaration),
-        message: `흐름 \`${flow.name}\`이 끊겼다: \`${now.from!.name}\`이(가) 더 이상 \`${now.to!.name}\`까지 이어지지 않는다`,
+        message: {
+          en: `Flow \`${flow.name}\` is broken: \`${now.from!.name}\` no longer reaches \`${now.to!.name}\``,
+          ko: `흐름 \`${flow.name}\`이 끊겼다: \`${now.from!.name}\`이(가) 더 이상 \`${now.to!.name}\`까지 이어지지 않는다`,
+        },
         cause,
         route: files,
       });

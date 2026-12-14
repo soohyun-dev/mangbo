@@ -1,4 +1,5 @@
 import ts from "typescript";
+import type { Localized } from "../signal.ts";
 import { isProjectSource, type Snapshots } from "./typeBreaks.ts";
 
 /**
@@ -14,7 +15,7 @@ export interface PairBreak {
   /** 남은 쪽 위치 (절대 경로) */
   file: string;
   line: number;
-  message: string;
+  message: Localized;
   /** 기준 시점에 사라진 쪽이 있던 파일 (절대 경로) */
   cause: string;
 }
@@ -116,7 +117,10 @@ function eventBreaks(snapshots: Snapshots): PairBreak[] {
     for (const listener of listeners) {
       breaks.push({
         ...listener,
-        message: `\`${name}\` 이벤트를 보내는 곳이 사라져 이 리스너는 더 이상 불리지 않는다`,
+        message: {
+          en: `Nothing sends the \`${name}\` event anymore, so this listener never runs`,
+          ko: `\`${name}\` 이벤트를 보내는 곳이 사라져 이 리스너는 더 이상 불리지 않는다`,
+        },
         cause: sentBefore[0].file,
       });
     }
@@ -286,7 +290,10 @@ function contextBreaks(snapshots: Snapshots): PairBreak[] {
     for (const reader of readers) {
       breaks.push({
         ...reader,
-        message: `\`${name}\` Provider가 더 이상 어디에도 렌더되지 않아 이곳은 빈 값(null)을 받는다`,
+        message: {
+          en: `The \`${name}\` Provider is no longer rendered anywhere, so this reads an empty value (null)`,
+          ko: `\`${name}\` Provider가 더 이상 어디에도 렌더되지 않아 이곳은 빈 값(null)을 받는다`,
+        },
         cause: mountedBefore[0].file,
       });
     }

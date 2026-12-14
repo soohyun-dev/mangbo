@@ -5,7 +5,7 @@ import { BUILTIN_RULES, severityOfSite, signalsOf } from "./rule.ts";
 import type { Signal } from "./signal.ts";
 import type { Site } from "./sites/index.ts";
 
-export type { Signal, SignalKind } from "./signal.ts";
+export { inLanguage, type Language, type Localized, type Message, type Signal, type SignalKind } from "./signal.ts";
 export { parseSource } from "./ast.ts";
 export { projectProgram, typedSnippet, type TypedSource } from "./program.ts";
 export { findSites, type Site } from "./sites/index.ts";

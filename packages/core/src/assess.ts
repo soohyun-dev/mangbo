@@ -2,6 +2,8 @@ import type ts from "typescript";
 import {
   type AlarmKind,
   BUILTIN_RULES,
+  inLanguage,
+  type Language,
   type Rule,
   type Severity,
   severityOfSite,
@@ -31,6 +33,8 @@ export interface AssessOptions extends JudgeOptions {
   siteFilter?: (site: Site) => boolean;
   /** 적용할 규칙. 없으면 기본 규칙 */
   rules?: Rule[];
+  /** 구조 신호 문장의 언어. 기본 한국어 */
+  language?: Language;
 }
 
 /** 지점 안에 있는 같은 룰의 신호 중 경보를 우선한다: 버그가 확실한 구조가 하나라도 있으면 경보다. */
@@ -41,14 +45,14 @@ function decisiveSignal(signals: Signal[], site: Site): Signal | undefined {
   return inSite.find((signal) => signal.kind === "alarm") ?? inSite.find((signal) => signal.kind === "safe");
 }
 
-function fromSignal(site: Site, alarm: AlarmKind, signal: Signal, severity: Severity): SiteAssessment {
+function fromSignal(site: Site, alarm: AlarmKind, signal: Signal, severity: Severity, language: Language): SiteAssessment {
   const confirmed = signal.kind === "alarm";
   return {
     site,
     alarm,
     confirmed,
     votesCast: 0,
-    failureScenario: confirmed ? signal.message : "",
+    failureScenario: confirmed ? inLanguage(signal.message, language) : "",
     elapsedMs: 0,
     decidedBy: "detector",
     signal,
@@ -80,7 +84,7 @@ export async function assessSource(
     const severity = severityOfSite(rule, sourceFile, site, checker);
     const signal = decisiveSignal(signals, site);
     if (signal) {
-      assessments.push(fromSignal(site, rule.alarm, signal, severity));
+      assessments.push(fromSignal(site, rule.alarm, signal, severity, options.language ?? "ko"));
       continue;
     }
     const candidate = {

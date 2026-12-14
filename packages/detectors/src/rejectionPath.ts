@@ -192,7 +192,10 @@ export function detectMissingRejectionPaths(sourceFile: ts.SourceFile, checker?:
       ruleId: "unhandled-promise",
       kind: "safe" as const,
       line: lineOf(sourceFile, target.node),
-      message: "호출되는 함수를 따라가도 reject할 경로(외부 API, throw)를 찾지 못했다.",
+      message: {
+        en: "Following the called functions found no path that rejects (external API, throw).",
+        ko: "호출되는 함수를 따라가도 reject할 경로(외부 API, throw)를 찾지 못했다.",
+      },
     }));
 }
 
