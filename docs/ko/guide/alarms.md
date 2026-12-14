@@ -8,6 +8,7 @@
 | 경보 | 규칙 | 심각도 |
 |---|---|---|
 | 🦅 하늘 경보 | [`html-injection`](#html-injection) | 크리티컬 |
+| 🦅 하늘 경보 | [`open-redirect`](#open-redirect) | 크리티컬 |
 | 🐍 땅 경보 | [`unhandled-promise`](#unhandled-promise) | 크리티컬 또는 경미 |
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (흐름 점검) | [흐름 점검](burrow-map.md) | 크리티컬 |
@@ -33,6 +34,26 @@ return <div dangerouslySetInnerHTML={{ __html: `<b>${q}</b>` }} />;
 - 문자열 상수, 보간 없는 템플릿, import한 값 (빌드 시점에 정해짐)
 - `sanitize(...)` 결과
 - 이미 만들어진 DOM 요소를 직렬화한 값 (`svg.outerHTML`). 타입이 DOM 요소일 때만 인정합니다
+
+---
+
+## `open-redirect`
+
+🦅 사용자가 정하는 값(URL 쿼리, 폼)이 이동할 주소를 정합니다. 공격자가 우리 도메인의 링크를 보내 자기 피싱 페이지로 보낼 수 있습니다.
+
+**보는 곳**: `redirect()`·`permanentRedirect()`, `NextResponse.redirect()`, `router.push()`·`router.replace()`, `location.href =`, `location.assign()`·`location.replace()`. 값이 `searchParams`, `useSearchParams()`, `query`, `formData`에서 올 때만
+
+```ts
+// 🦅 경보: ?next=@evil.example이면 https://your.site@evil.example로 간다
+const next = requestUrl.searchParams.get("next");
+return NextResponse.redirect(requestUrl.origin + next);
+```
+
+**경보하지 않는 경우**
+
+- 이름으로 검사임을 알 수 있는 함수를 거친 값 (`isSafeRedirect(next)`, `sanitizeRedirectTo(...)`, `isValidInternalRedirect(...)`). 리다이렉트를 감싸는 `if`든, 앞에서 빠져나가는 `if`든 같습니다
+- 고정된 경로 뒤에 붙인 값 (`` `/workspace/${slug}` ``, `"/app/" + next`), 또는 `pathname`만 쓴 값
+- `/`만 앞에 붙인 값(`` `/${next}` ``)은 여전히 지점입니다: `next=/evil.example`이면 `//evil.example`이 됩니다
 
 ---
 

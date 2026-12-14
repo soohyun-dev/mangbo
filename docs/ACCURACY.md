@@ -123,7 +123,7 @@ Bigger models catch more and cry wolf more. Mangbo defaults to the model with th
 - **Unseen validation after the second round of fixes.** The unseen repositories above were then used to fix Mangbo too, so the next check needs yet another set.
 - **Recall on real code is not measured.** PR replay shows whether Mangbo cried wolf, not whether it missed something. On 5 real bug-fix commits, it missed 2 of 3 (one outside the rules' scope, one missed by the model).
 - **Verdicts vary a little between runs** because the model samples. Unanimous voting reduces this, but not to zero.
-- **There are only three rules.** Mangbo chose to be narrow and right rather than broad.
+- **There are only four rules.** Mangbo chose to be narrow and right rather than broad. `open-redirect` (added after the measurements above) has not been through PR replay yet.
 
 ## Measure it yourself
 
