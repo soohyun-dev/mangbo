@@ -19,6 +19,15 @@ describe("의심 지점 선정 원칙", () => {
     assert.equal(sitesOf("void save(text);", "unhandled-promise").length, 1);
   });
 
+  it("명령줄 스크립트(scripts/, #!)의 promise는 지점이 아니다: 실패하면 Node가 알리고 끝난다 (documenso)", () => {
+    const code = "const generate = async () => { await fetch('/a'); };\nvoid generate();";
+    const promiseSites = (fileName: string, text = code) =>
+      findSites(parseSource(text, fileName)).filter((site) => site.ruleId === "unhandled-promise");
+    assert.deepEqual(promiseSites("packages/app-tests/scripts/generate-pdf.ts"), []);
+    assert.deepEqual(promiseSites("bin/run.ts", `#!/usr/bin/env node\n${code}`), []);
+    assert.equal(promiseSites("src/app/page.tsx").length, 1);
+  });
+
   it("이벤트 핸들러 async 함수의 try 밖 await는 지점이고, try 안이면 아니다", () => {
     const unguarded = `const save = async () => { await api.save(); };
 const view = <button onClick={save}>저장</button>;`;

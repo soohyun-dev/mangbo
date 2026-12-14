@@ -15,6 +15,7 @@ All numbers use the default setup (`qwen3.5:9b`, unanimous 3 votes, detectors on
 | Burrow Map false positives | **0 across 24 PRs** | same replay |
 | Public repositories (250 PRs) | first pass: 5 alarms (0 real, 1 debatable, 4 false) and a Burrow Map flood in 2 PRs · after fixes: 6 alarms (0 real, 3 debatable, 2 false, 1 fixed since), Burrow Map 0 | replay 50 PRs each of 5 open-source repositories |
 | Unseen repositories (250 PRs) | first pass, nothing changed while measuring: 10 alarms (**0 real**, 2 debatable, 8 false) | replay 50 PRs each of 5 more repositories |
+| Unseen repositories, third set (250 PRs) | first pass: 28 alarms (**5 real**, 4 debatable, 19 false; 18 of the false from four libraries) | replay 50 PRs each of 5 more apps |
 | Unseen open source | excalidraw: 47 of 54 spots settled without the model, 6 alarms (0 real, 2 debatable, 4 false) | scan code the rules were never tuned on |
 
 ## How we measure
@@ -84,6 +85,27 @@ To check the fixes above, the same replay on five more projects. Mangbo was **no
 - **Out of memory**: an openstatus PR that changed five packages at once ran out of memory. Mangbo now patrols one package at a time and releases it (peak 3.45 GB).
 
 After these fixes, dub and openstatus were replayed again: **2 alarms, both the debatable ones above; 0 false**, and the Burrow Map reported 0 places in dub (it explained the skip instead). These numbers come from data the fixes were made on, so they are not an unseen measurement.
+
+#### Unseen repositories, third set (2026-12-14)
+
+After those fixes, five more apps, again **not changed while measuring**.
+
+| Repository | PRs | PRs with suspicious spots | Alarms (first pass) | Burrow Map |
+|---|---|---|---|---|
+| umami-software/umami | 50 | 9 | 5 real (4 critical, 1 minor) | 0 |
+| documenso/documenso | 50 | 10 | 3 debatable, 15 false | 0 |
+| mfts/papermark | 50 | 4 | 1 false | 0 |
+| elie222/inbox-zero | 50 | 2 | 1 false | 0 |
+| formbricks/formbricks | 50 | 7 | 1 debatable, 2 false | 0 |
+| **Total** | **250** | **32** | **28: 5 real, 4 debatable, 19 false** | **0** |
+
+- **Real (5)**: in umami, an export button that stays loading forever when the request fails, two board saves whose failure is silently lost, a session-replay player that never appears when its chunk fails to load, and (minor) a copy button with no feedback when the clipboard refuses.
+- **Libraries that never reject (18 of the 19 false)**: nuqs URL-state setters (10), react-call dialogs' `.call()` (5), TanStack Query's `refetch()` (2) and the Pages Router's `router.push` (1). Mangbo only knew they return promises. Each is now known by package and signature.
+- **An unsubscribe through optional calls (1)**: `return app?.onInboxShown?.(listener)` in an effect is `(() => void) | undefined`, and was not accepted as cleanup.
+- **Debatable (4)**: three in documenso that tell the user about the failure (a toast, then rethrow; a mutation with `onError`) but still leave a rejection — these are now **minor** instead of critical — and an email footer HTML that is sanitized on the server.
+- **Out of memory**: formbricks' web app is 14.5k files with types, 3.1 GB for one program, which exceeds Node's default heap once before and after are compared. Mangbo now raises its own heap limit to half the machine's memory (up to 12 GB).
+
+After these fixes, the 32 PRs with suspicious spots were replayed again: **10 alarms — 6 real, 3 debatable, 1 false** (19 false before). The real ones are the five in umami plus one in documenso: a search callback that fails while the receiving multi-select awaits it without `catch`, leaving it loading forever. It was not raised in the first pass, because the model decides these. The one false alarm, `void generate()` in a command-line script, is fixed since: files under `scripts/` or starting with `#!` are not app code, and a crash is what they should do. These numbers come from data the fixes were made on, so they are not an unseen measurement.
 
 ### 2. Scanning unseen code: the false-positive burden
 
