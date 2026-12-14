@@ -1,5 +1,6 @@
 import type ts from "typescript";
 import { parseSource } from "./ast.ts";
+import { detectEffectCleanupPairs } from "./effectCleanupPairs.ts";
 import { detectEffectReturnsSubscription } from "./effectReturnsSubscription.ts";
 import { detectInlineListenerRemoval } from "./inlineListenerRemoval.ts";
 import type { Signal } from "./signal.ts";
@@ -17,6 +18,7 @@ const DETECTORS: Detector[] = [
   detectInlineListenerRemoval,
   detectUnawaitedPromiseInTry,
   detectEffectReturnsSubscription,
+  detectEffectCleanupPairs,
 ];
 
 export function detectInSource(sourceFile: ts.SourceFile, checker?: ts.TypeChecker): Signal[] {
