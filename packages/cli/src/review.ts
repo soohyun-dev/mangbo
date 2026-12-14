@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assessSource } from "../../core/src/assess.ts";
+import { narrateInKorean } from "../../core/src/narrate.ts";
 import { parseSource, projectProgram, type Site } from "../../detectors/src/index.ts";
 import { changedLinesSince, type LineRange } from "./diff.ts";
 import type { FileAlarm, ReviewSummary } from "./report.ts";
@@ -51,9 +52,14 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     siteCount += assessments.length;
     elapsedMs += assessments.reduce((sum, assessment) => sum + assessment.elapsedMs, 0);
     for (const assessment of assessments.filter((candidate) => candidate.confirmed)) {
-      alarms.push({ file, assessment });
+      const report = await narrateInKorean(assessment.failureScenario, options.model);
+      alarms.push({ file, assessment: { ...assessment, failureScenario: report } });
     }
   }
 
-  return { fileCount: files.length, siteCount, alarms, elapsedMs };
+  const changedLineCount = files.reduce(
+    (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
+    0,
+  );
+  return { fileCount: files.length, changedLineCount, siteCount, alarms, elapsedMs };
 }

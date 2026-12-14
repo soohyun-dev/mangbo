@@ -41,7 +41,7 @@ diff --git a/src/b.tsx b/src/b.tsx
 
 describe("리포트", () => {
   it("경보가 없으면 한 줄로 끝낸다", () => {
-    const report = formatReport({ fileCount: 3, siteCount: 2, alarms: [], elapsedMs: 4200 });
+    const report = formatReport({ fileCount: 3, changedLineCount: 40, siteCount: 2, alarms: [], elapsedMs: 4200 });
     assert.match(report, /망보 근무 이상 무/);
     assert.doesNotMatch(report, /경보 \d+건/);
   });
@@ -49,6 +49,7 @@ describe("리포트", () => {
   it("경보는 룰별 아이콘과 위치, 시나리오를 보여준다", () => {
     const report = formatReport({
       fileCount: 1,
+      changedLineCount: 12,
       siteCount: 1,
       elapsedMs: 0,
       alarms: [
@@ -68,12 +69,14 @@ describe("리포트", () => {
     });
     assert.match(report, /🐍 땅 경보 — src\/useDraws\.ts:12/);
     assert.match(report, /3표 일치/);
+    assert.match(report, /변경 12줄 순찰/);
     assert.match(report, /경보 1건/);
   });
 
   it("경미한 경보는 따로 묶고, 크리티컬이 없으면 근무 이상 무로 끝낸다", () => {
     const report = formatReport({
       fileCount: 1,
+      changedLineCount: 12,
       siteCount: 1,
       elapsedMs: 0,
       alarms: [
