@@ -119,6 +119,43 @@ Test and story files (`*.test.*`, `*.spec.*`, `*.stories.*`, `__tests__/`) are e
 
 ---
 
+## Server/client boundary
+
+**A server component starts passing a plain function to a client component** (Next.js App Router). It builds, but the page fails to render with "Functions cannot be passed directly to Client Components".
+
+```tsx
+// app/settings/page.tsx (a server component)
+<SaveButton onSave={() => revalidate()} />   // 🐍 SaveButton is "use client"
+```
+
+- Server components are the files reached from `app/`'s `page`, `layout`, `template`, `default`, `not-found` and `loading` by following imports, up to a `"use client"` file.
+- It is also caught when the change is on the other side: a shared component gains `"use client"` while a server component still passes it a function.
+- Server Actions can cross: functions in a `"use server"` file, or with `"use server"` at the top of their body.
+- Only client components from the project itself, and only functions written inline or declared in the project with a lowercase name, are judged. Capitalized names may be components, and library components are not followed.
+- On 9 production Next.js apps (hundreds of server files and client component uses), the current code had **0** such places, as it should: they would not render.
+
+**Requires**: a TypeScript project with a `tsconfig.json`
+
+---
+
+## Route params
+
+**A page reads a `params` name its path no longer has** (Next.js App Router). Rename the folder `app/posts/[id]` to `[slug]`, and a page that still reads `params.id` gets `undefined`. When `params` is typed by hand, the type checker doesn't notice.
+
+```tsx
+// app/posts/[slug]/page.tsx (the folder used to be [id])
+const { id } = await params;   // 🐍 always undefined
+```
+
+- Looks at `page`, `layout`, `template`, `default` and `route` files: the default export, `generateMetadata`, and route handlers (`GET`, `POST`, …).
+- The dynamic segments of the file's own path count, including parent folders, catch-alls (`[...slug]`, `[[...slug]]`) and route groups.
+- Reads through `params.id`, `props.params.id`, `const { id } = await params`, `use(params)` and an alias (`const p = await params; p.id`). If `params` is passed along whole or destructured with `...rest`, the file is skipped.
+- On 1,867 route files of 10 production apps, the current code had **1** such place (in umami, a settings page reading a `teamId` its path does not have). Only places new since the base are reported.
+
+**Requires**: a TypeScript project with a `tsconfig.json`
+
+---
+
 ## Declared flows
 
 Some connections can't be inferred from code alone: "this must always lead to that." You can write them down in `.mangbo/config.json`:
