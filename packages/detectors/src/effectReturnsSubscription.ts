@@ -28,11 +28,12 @@ function unconditionalSubscribeReturn(body: ts.Block): ts.CallExpression | undef
   return undefined;
 }
 
-/** 반환값의 타입이 호출 가능한 함수인가. 타입을 모르면(any 포함) 함수로 보지 않는다. */
+/** 반환값의 타입이 호출 가능한 함수인가 (undefined일 수 있어도). 타입을 모르면(any 포함) 함수로 보지 않는다. */
 function returnsFunction(call: ts.CallExpression, checker: ts.TypeChecker): boolean {
   const type = checker.getTypeAtLocation(call);
   if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return false;
-  return type.getCallSignatures().length > 0;
+  // `app?.onShown?.(fn)`은 함수 | undefined: effect가 undefined를 돌려주는 것은 정리할 게 없다는 뜻이라 괜찮다
+  return checker.getNonNullableType(type).getCallSignatures().length > 0;
 }
 
 /**
