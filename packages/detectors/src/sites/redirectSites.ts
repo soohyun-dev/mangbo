@@ -118,6 +118,8 @@ function userInputOf(value: ts.Expression, depth = 0): ts.Expression | undefined
     if (!declaration) return undefined;
     if (ts.isParameter(declaration)) return value.text === "searchParams" ? value : undefined;
     if (ts.isVariableDeclaration(declaration)) return next(latestValue(declaration, value));
+    // `const [{ callbackUrl }] = useQueryStates(parsers)`, `const [next] = useQueryState("next")` (nuqs: URL 쿼리 상태)
+    if (fromQueryState(declaration)) return value;
     // `const { next } = searchParams` → searchParams.next
     const pattern = declaration.parent;
     const holder = pattern.parent;
@@ -129,6 +131,19 @@ function userInputOf(value: ts.Expression, depth = 0): ts.Expression | undefined
     return undefined;
   }
   return undefined;
+}
+
+/** nuqs `useQueryState(s)`가 돌려준 [값, setter]의 값 쪽에서 구조 분해한 이름인가 */
+function fromQueryState(element: ts.BindingElement): boolean {
+  let node: ts.Node = element;
+  while (ts.isBindingElement(node) || ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) {
+    const parent: ts.Node = node.parent;
+    if (ts.isArrayBindingPattern(parent) && ts.isBindingElement(node) && parent.elements.indexOf(node) !== 0) return false;
+    node = parent;
+  }
+  if (!ts.isVariableDeclaration(node) || !node.initializer || !ts.isArrayBindingPattern(node.name)) return false;
+  const call = node.initializer;
+  return ts.isCallExpression(call) && /^useQueryStates?$/.test(calleeName(call) ?? "");
 }
 
 function isUserInputObject(expression: ts.Expression): boolean {
