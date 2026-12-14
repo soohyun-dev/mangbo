@@ -53,7 +53,7 @@ function breakBlock(cause: string, breaks: BurrowBreak[], link: LocationLink, la
 }
 
 /**
- * PR 코멘트용 보초 일지. 터미널 보고와 같은 순서(굴 지도 → 경보 → 경미 → 마무리)를 마크다운으로.
+ * PR 코멘트용 보초 일지. 터미널 보고와 같은 순서(흐름 점검 → 경보 → 경미 → 마무리)를 마크다운으로.
  * 경미한 경보는 접어 둔다.
  */
 export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plainLocation, language: Language = "ko"): string {

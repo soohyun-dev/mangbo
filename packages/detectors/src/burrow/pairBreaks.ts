@@ -3,7 +3,7 @@ import type { Localized } from "../signal.ts";
 import { isNotApp, isProjectSource, type Snapshots } from "./typeBreaks.ts";
 
 /**
- * 굴 지도: 끊긴 짝.
+ * 흐름 점검: 끊긴 짝.
  * 짝을 이뤄야 동작하는 두 쪽 가운데 한쪽만 사라진 경우다. 타입 검사는 통과하지만 조용히 망가진다.
  * - 이벤트: 직접 만든 이벤트를 보내는 곳(dispatchEvent·emit)이 모두 사라졌는데 듣는 곳은 남음
  * - Context: null 기본값 Context의 Provider가 어디에도 렌더되지 않는데 읽는 곳은 남음

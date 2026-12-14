@@ -12,7 +12,7 @@ function breaks(baseFiles: string[], head: Record<string, string>) {
 
 const routes = ["src/app/page.tsx", "src/app/stats/page.tsx", "src/app/round/[round]/page.tsx", "public/data/lotto.json"];
 
-describe("굴 지도: 사라진 페이지를 가리키는 링크", () => {
+describe("흐름 점검: 사라진 페이지를 가리키는 링크", () => {
   it("지운 페이지를 가리키는 href를 잡고, 원인 파일을 남긴다", () => {
     const head = {
       [CONFIG]: "export default {};",

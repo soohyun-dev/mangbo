@@ -134,7 +134,7 @@ describe("push 전 훅", () => {
   });
 });
 
-describe("굴 지도 리포트", () => {
+describe("흐름 점검 리포트", () => {
   it("diff 밖에서 깨진 파일을 원인 파일과 함께 크리티컬로 보여 준다", () => {
     const summary = {
       fileCount: 1,
@@ -147,14 +147,14 @@ describe("굴 지도 리포트", () => {
       elapsedMs: 0,
     };
     const report = formatReport(summary);
-    assert.match(report, /🐍 땅 경보 — src\/draws\.ts  \(굴 지도\)/);
+    assert.match(report, /🐍 땅 경보 — src\/draws\.ts  \(흐름 점검\)/);
     assert.match(report, /· src\/page\.ts:2/);
     assert.match(report, /경보 1건/);
     assert.equal(blocksPush(summary), true);
   });
 });
 
-describe("굴 지도 묶기", () => {
+describe("흐름 점검 묶기", () => {
   it("원인 파일 하나가 여러 곳을 깨뜨려도 경보는 하나, 같은 줄 같은 메시지는 한 번", () => {
     const at = (file: string, line: number) => ({ file, line, message: "Property 'bonus' does not exist.", cause: "src/types.ts" });
     const breaks = [at("src/a.ts", 1), at("src/a.ts", 1), at("src/b.ts", 2), ...[3, 4, 5, 6, 7].map((line) => at("src/c.ts", line))];
@@ -207,10 +207,10 @@ describe("PR 코멘트", () => {
     assert.match(body, /경보 1건/);
   });
 
-  it("굴 지도 경보는 원인 파일별로 묶는다", () => {
+  it("흐름 점검 경보는 원인 파일별로 묶는다", () => {
     const breaks = [1, 2].map((line) => ({ file: "src/page.ts", line, message: "Property 'bonus' does not exist.", cause: "src/types.ts" }));
     const body = formatMarkdown(summary([], breaks));
-    assert.match(body, /굴 지도\)\*\* — `src\/types\.ts`/);
+    assert.match(body, /흐름 점검\)\*\* — `src\/types\.ts`/);
     assert.match(body, /파일 1개, 2곳이 깨진다/);
   });
 });

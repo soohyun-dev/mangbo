@@ -7,7 +7,7 @@ export interface FileAlarm {
   assessment: SiteAssessment;
 }
 
-/** 굴 지도: 이번 변경으로 diff 밖에서 새로 깨진 곳 */
+/** 흐름 점검: 이번 변경으로 diff 밖에서 새로 깨진 곳 */
 export interface BurrowBreak {
   file: string;
   line: number;
@@ -63,7 +63,7 @@ export function criticalAlarms(summary: ReviewSummary): FileAlarm[] {
   return summary.alarms.filter((alarm) => alarm.assessment.severity === "critical");
 }
 
-/** push를 막을 경보가 있는가: 크리티컬 판정 경보 또는 굴 지도 경보 */
+/** push를 막을 경보가 있는가: 크리티컬 판정 경보 또는 흐름 점검 경보 */
 export function blocksPush(summary: ReviewSummary): boolean {
   return criticalAlarms(summary).length > 0 || summary.burrowBreaks.length > 0;
 }
@@ -74,7 +74,7 @@ export function minorAlarms(summary: ReviewSummary): FileAlarm[] {
 
 const SHOWN_BREAK_LOCATIONS = 5;
 
-/** 굴 지도 경보를 원인 파일별로 묶는다: 이름 하나를 바꿔 수십 곳이 깨져도 경보는 하나다 */
+/** 흐름 점검 경보를 원인 파일별로 묶는다: 이름 하나를 바꿔 수십 곳이 깨져도 경보는 하나다 */
 export function groupBreaksByCause(breaks: BurrowBreak[]): Map<string, BurrowBreak[]> {
   const groups = new Map<string, BurrowBreak[]>();
   const seen = new Set<string>();
@@ -93,7 +93,7 @@ export function mostCommonMessage(breaks: BurrowBreak[]): string {
   return [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }
 
-/** 굴 지도 경보: 컴파일러로 확정한 것이라 크리티컬이다 */
+/** 흐름 점검 경보: 컴파일러로 확정한 것이라 크리티컬이다 */
 function formatBreakGroup(cause: string, breaks: BurrowBreak[], language: Language): string {
   const text = messages(language);
   const fileCount = new Set(breaks.map((typeBreak) => typeBreak.file)).size;

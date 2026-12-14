@@ -13,7 +13,7 @@
 | Ollama | 0.22 이상 | `ollama -v` |
 | 메모리 | 16GB 권장 | 기본 모델이 실행 중 약 8GB를 씁니다 |
 
-망보는 TypeScript·JavaScript 프로젝트를 봅니다. 굴 지도의 타입 검사와 짝 검사는 `tsconfig.json`이 있는 프로젝트에서 동작합니다.
+망보는 TypeScript·JavaScript 프로젝트를 봅니다. 흐름 점검의 타입 검사와 짝 검사는 `tsconfig.json`이 있는 프로젝트에서 동작합니다.
 
 ## 1. Ollama와 모델 준비
 
