@@ -1,0 +1,159 @@
+# 굴 지도 (Burrow Map)
+
+<sub>[English](../../guide/burrow-map.md) · **한국어**</sub>
+
+코드리뷰는 보통 **바뀐 줄**만 봅니다. 하지만 실제 사고는 바뀌지 않은 곳에서 납니다.
+`types.ts`의 필드 이름 하나를 바꿨더니 그 타입을 쓰는 페이지 26개가 깨지고, 페이지 하나를 지웠더니 내비게이션 링크가 404를 가리킵니다.
+
+굴 지도는 **이번 변경이 diff 밖에서 끊어 놓은 연결**을 찾습니다. 미어캣 굴처럼 코드도 통로로 이어져 있어서, 한 곳이 무너지면 다른 굴이 막힙니다.
+
+```
+🐍 땅 경보 — src/lib/lotto/types.ts  (굴 지도)
+   이번 변경으로 파일 26개, 37곳이 깨진다: Property 'bonus' does not exist on type 'Draw'.
+   · src/lib/lotto/validate.ts:41
+   · src/lib/lotto/validate.ts:52
+   · src/lib/lotto/data.ts:5
+   · src/lib/lotto/stats.ts:24
+   · src/lib/lotto/stats.ts:197
+   · 외 32곳
+```
+
+- 원인이 된 파일마다 경보 하나로 묶습니다. 이름 하나를 바꿔 수십 곳이 깨져도 경보는 하나입니다.
+- 다른 파일을 거쳐 이어졌다면 `←`로 거쳐 온 경로를 보여 줍니다: `src/page.ts:2  ← src/index.ts ← src/format.ts`
+- 굴 지도 경보는 컴파일러와 파일 구조로 확정합니다. **모델을 쓰지 않습니다.**
+- 모든 굴 지도 경보는 크리티컬이며 push를 막습니다.
+
+## 원칙: 변경 전과 후를 비교한다
+
+굴 지도는 같은 검사를 **변경 전(기준 브랜치)** 과 **변경 후(지금)** 에 각각 돌려, 지금만 실패하는 것을 보고합니다.
+
+- 원래부터 깨져 있던 곳은 이번 변경 탓이 아니므로 보고하지 않습니다.
+- 바뀐 파일 자체의 타입 에러는 편집기가 이미 보여 주므로 보고하지 않습니다.
+
+---
+
+## 타입 끊김
+
+바뀐 파일을 직접 또는 간접적으로 import하는 파일을 변경 전후로 타입 검사해, **새로 생긴 타입 에러**를 찾습니다.
+
+| 이런 변경이 | 이런 곳을 깨뜨림 |
+|---|---|
+| 타입의 필드 이름 변경 | 그 필드를 읽는 컴포넌트 |
+| 함수에 필수 인자 추가 | 기존 호출부 |
+| export 삭제 | 그것을 import하던 파일 |
+| re-export 경로 정리 | `index.ts`를 거쳐 쓰던 파일 |
+
+**조건**: 저장소 루트에 `tsconfig.json`이 있는 TypeScript 프로젝트
+
+---
+
+## 링크 끊김
+
+페이지·API·`public` 파일을 지우거나 옮겼는데 **옛 주소를 아직 가리키는 링크**를 찾습니다.
+
+```tsx
+// src/app/stats/page.tsx 를 지웠는데…
+<Link href="/stats">통계</Link>          // 🐍 404
+router.push(`/stats?range=${range}`);    // 🐍 404
+fetch("/data/lotto.json");               // public/data/lotto.json 을 지웠다면 🐍
+```
+
+**보는 링크**: JSX의 `href` 속성, 객체의 `href`·`pathname` 값, `router.push`·`replace`·`prefetch`, `redirect`·`permanentRedirect`, `fetch`의 첫 인자
+
+**주소표**: `next.config`가 있는 폴더마다 만듭니다 (모노레포 지원).
+
+- `app/`, `src/app/`의 `page`·`route` 파일 (라우트 그룹 `(group)`, 동적 `[id]`, catch-all `[...slug]`, `[[...slug]]`)
+- `pages/`, `src/pages/` (`_app` 등 `_`로 시작하는 파일 제외)
+- `public/` 파일, `sitemap`·`robots`·`manifest` 메타데이터 파일
+- `next.config`의 `redirects`·`rewrites`의 `source`
+
+**경보하지 않는 경우**
+
+- 주소가 그대로인 이동 (예: 라우트 그룹 폴더로 옮김)
+- redirects가 옛 주소를 받아 줌
+- `basePath`가 있거나 미들웨어가 `rewrite`하는 앱
+- 외부 주소, `//cdn…`, 앞부분이 변수인 링크 (`` `${API}/stats` ``)
+
+**조건**: Next.js 프로젝트에서, 파일이 지워진 변경일 때
+
+---
+
+## 끊긴 짝
+
+짝을 이뤄야 동작하는 두 쪽 가운데 **한쪽만 사라진** 곳을 찾습니다. 타입 검사는 통과하지만 조용히 망가집니다.
+
+### 이벤트
+
+직접 만든 이벤트를 **보내는 곳이 모두 사라졌는데 듣는 곳은 남은** 경우입니다.
+
+```ts
+// save()에서 이 줄을 지웠다면…
+window.dispatchEvent(new Event(CHANGE_EVENT));
+
+// 이 리스너는 더 이상 불리지 않는다 🐍
+window.addEventListener(CHANGE_EVENT, onChange);
+```
+
+- 이벤트 이름은 타입 검사기로 읽습니다. `const CHANGE_EVENT = "…"` 같은 상수도 따라갑니다.
+- 보내는 쪽: `new Event(…)`, `new CustomEvent(…)`, `.emit(…)` · 듣는 쪽: `addEventListener`, `.on`, `.once`
+- 이름을 정적으로 알 수 없는 송신(`new Event(name)`)이 프로젝트에 하나라도 있으면 판단하지 않습니다.
+- `resize`처럼 소문자로만 된 이름은 브라우저가 계속 보낼 수 있으므로 보지 않습니다.
+
+### Context
+
+`createContext(null)`처럼 **빈 기본값**을 가진 Context의 Provider가 앱 어디에서도 렌더되지 않는데 읽는 곳은 남은 경우입니다. 읽는 곳은 `null`을 받습니다.
+
+```tsx
+// app/layout.tsx 에서 <ThemeProvider> 를 지웠다면…
+const theme = useContext(ThemeContext);   // 🐍 이제 null
+```
+
+- 진입점(`app/`·`pages/` 폴더의 파일, `createRoot`로 앱을 띄우는 파일)에서 출발해 Provider를 감싼 컴포넌트(`Providers` → `ThemeProvider` → `ThemeContext.Provider`)를 따라갑니다.
+- 기본값이 있는 Context, Provider를 배열 등 값으로 넘기는 코드, 진입점이 없는 라이브러리는 판단하지 않습니다.
+
+테스트·스토리 파일(`*.test.*`, `*.spec.*`, `*.stories.*`, `__tests__/`)은 짝 검사에서 제외합니다. 테스트가 Provider를 감싸거나 이벤트를 직접 보내도 앱의 짝은 아니기 때문입니다.
+
+**조건**: `tsconfig.json`이 있는 TypeScript 프로젝트
+
+---
+
+## 적어 둔 흐름
+
+코드만 보고는 알 수 없는 "이건 꼭 이어져 있어야 한다"를 직접 적어 둘 수 있습니다. `.mangbo/config.json`:
+
+```json
+{
+  "flows": [
+    {
+      "name": "회차 데이터 로딩",
+      "steps": ["src/lib/lotto/useDraws.ts#useDraws", "src/lib/lotto/loadDrawsClient.ts#loadDrawsClient"]
+    }
+  ]
+}
+```
+
+- 단계는 `저장소 기준 경로#export 이름`입니다. 앞 단계 함수가 다음 단계에 **닿으면** 이어진 것으로 봅니다: 호출, 콜백으로 넘김(`.then(saveToken)`), JSX로 렌더.
+- 다른 함수를 거쳐도 됩니다. 거치는 함수는 3개까지 따라갑니다 (`login → handleSubmit → persist → writeStorage → saveToken`).
+- 변경 전에는 이어져 있었는데 지금 끊겼거나, 단계 함수가 사라졌으면 경보합니다.
+
+```
+🐍 땅 경보 — src/lib/lotto/useDraws.ts  (굴 지도)
+   흐름 `회차 데이터 로딩`이 끊겼다: `useDraws`이(가) 더 이상 `loadDrawsClient`까지 이어지지 않는다
+```
+
+설정이 코드와 맞지 않으면(없는 함수, 처음부터 이어지지 않는 단계) 경보 대신 `⚠️` 안내만 보여 주고 push를 막지 않습니다.
+
+**조건**: `tsconfig.json`이 있는 TypeScript 프로젝트
+
+---
+
+## 측정
+
+| 검사 | 실험 (임시 복제본에서 일부러 끊음) | 실제 머지된 PR 24개 |
+|---|---|---|
+| 타입 끊김 | 필드 이름 1줄 변경 → 26개 파일 37곳, 4.7초 | 오탐 0 |
+| 링크 끊김 | `/stats` 페이지 삭제 → 링크 6곳, 2.4초 | 오탐 0 |
+| 끊긴 짝 | `dispatchEvent` 1줄 삭제 → 남은 리스너 1곳, 3.8초 | 오탐 0 |
+| 적어 둔 흐름 | `useDraws`가 `loadDrawsClient`를 더 이상 부르지 않게 변경 → 경보 1개 | — |
+
+자세한 내용은 [측정 기록](../../M0-RESULTS.md#굴-지도-1단계-diff-밖에서-새로-깨진-타입-m2)에 있습니다.
