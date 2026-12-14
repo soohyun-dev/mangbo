@@ -1,0 +1,174 @@
+import ts from "typescript";
+import { calleeName, isFunctionLiteral, lineOf, visitWithinFunction } from "./ast.ts";
+import {
+  asRegistration,
+  isGlobalRegistration,
+  normalizeReference,
+  type Registration,
+  releases,
+} from "./registrations.ts";
+import type { Signal } from "./signal.ts";
+
+const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect"]);
+
+function directRegistrations(body: ts.Block): Registration[] {
+  const registrations: Registration[] = [];
+  visitWithinFunction(body, (node) => {
+    const registration = ts.isCallExpression(node) ? asRegistration(node) : undefined;
+    if (registration) registrations.push(registration);
+  });
+  return registrations;
+}
+
+/** effect 안의 중첩 함수(핸들러 등)에서 등록하면 언제 몇 번 등록될지 구조만으로는 알 수 없다. */
+function registersInNestedFunction(body: ts.Block, direct: Registration[]): boolean {
+  let total = 0;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && asRegistration(node)) total++;
+    node.forEachChild(visit);
+  };
+  body.forEachChild(visit);
+  return total > direct.length;
+}
+
+function returnStatements(body: ts.Block): ts.ReturnStatement[] {
+  const returns: ts.ReturnStatement[] = [];
+  visitWithinFunction(body, (node) => {
+    if (ts.isReturnStatement(node)) returns.push(node);
+  });
+  return returns;
+}
+
+/** 정리할 것을 돌려주는 호출: 타이머·프레임 요청, 등록·구독·생성 계열. `getSize()` 같은 값 계산은 아니다. */
+const ACQUIRING_CALL = /^(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback|(add|start|create|subscribe|listen|watch|observe|register|open|connect)[A-Z]?\w*)$/;
+
+function isAcquiringCall(node: ts.Expression): boolean {
+  return ts.isCallExpression(node) && ACQUIRING_CALL.test(calleeName(node) ?? "");
+}
+
+/** 함수 안에서 자원을 얻는 호출로 초기화한 지역 이름: `const listener = addListener(...)` */
+function callResultNames(fn: ts.Node): Set<string> {
+  const names = new Set<string>();
+  visitWithinFunction(fn, (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && isAcquiringCall(node.initializer)) {
+      names.add(node.name.text);
+    }
+  });
+  return names;
+}
+
+/**
+ * effect 안의 중첩 함수(핸들러 등)가 나중에 얻은 자원 핸들을 바깥 변수나 ref에 담는 곳.
+ * 예: `hideTimer = setTimeout(...)`, `ref.current = startLoop(...)`.
+ * cleanup이 이 이름을 다루지 않으면 그 자원은 정리되지 않는다.
+ */
+function handlesAcquiredLater(body: ts.Block): string[] {
+  const handles: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (isFunctionLiteral(node) || ts.isFunctionDeclaration(node)) {
+      const fromCalls = callResultNames(node);
+      visitWithinFunction(node, (child) => {
+        if (!ts.isBinaryExpression(child) || child.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return;
+        const value = child.right;
+        const holdsHandle = isAcquiringCall(value) || (ts.isIdentifier(value) && fromCalls.has(value.text));
+        if (holdsHandle) handles.push(normalizeReference(child.left.getText()));
+      });
+    }
+    node.forEachChild(visit);
+  };
+  body.forEachChild(visit);
+  return handles;
+}
+
+function returnsSomething(statement: ts.ReturnStatement): boolean {
+  const value = statement.expression;
+  return value !== undefined && !(ts.isIdentifier(value) && value.text === "undefined");
+}
+
+/**
+ * 등록 뒤에 반드시 도달하는 cleanup 반환이 그 등록을 해제하는가.
+ * - 반환문이 등록을 감싸는 블록에 있고 등록보다 뒤에 있다 (등록하면 그 반환에 도달한다)
+ * - 등록과 그 반환 사이에 다른 반환이 없다 (중간에 빠져나가는 길이 없다)
+ * - 반환하는 함수 안에서 같은 대상·이벤트·핸들러로 해제한다
+ */
+function isReleasedOnEveryPath(registration: Registration, returns: ts.ReturnStatement[]): boolean {
+  const call = registration.call;
+  const cleanup = returns.find((statement) => {
+    const block = statement.parent;
+    return (
+      statement.pos > call.end &&
+      isFunctionLiteral(statement.expression) &&
+      ts.isBlock(block) &&
+      block.pos <= call.pos &&
+      call.end <= block.end
+    );
+  });
+  if (!cleanup || !isFunctionLiteral(cleanup.expression)) return false;
+
+  const exitsEarly = returns.some((statement) => statement.pos > call.end && statement.pos < cleanup.pos);
+  if (exitsEarly) return false;
+
+  let released = false;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && releases(node, registration)) released = true;
+    node.forEachChild(visit);
+  };
+  visit(cleanup.expression.body);
+  return released;
+}
+
+/**
+ * useEffect의 등록과 해제가 짝을 이루는지 구조로 확인한다.
+ * - 모든 등록이 모든 경로에서 해제되고, 핸들러가 나중에 얻은 자원 핸들도 cleanup이 다루면 안전
+ *   (조기 반환 + cleanup 패턴을 작은 모델이 자주 오독한다)
+ * - 전역 대상(window·document 리스너, setInterval)에 등록하고 cleanup을 아예 반환하지 않으면 경보
+ * - 그 밖에는 신호를 내지 않고 LLM 판정에 맡긴다
+ */
+export function detectEffectCleanupPairs(sourceFile: ts.SourceFile): Signal[] {
+  const signals: Signal[] = [];
+
+  const visit = (node: ts.Node): void => {
+    node.forEachChild(visit);
+    if (!ts.isCallExpression(node) || !EFFECT_HOOKS.has(calleeName(node) ?? "")) return;
+    const callback = node.arguments[0];
+    if (!isFunctionLiteral(callback) || !ts.isBlock(callback.body)) return;
+
+    const body = callback.body;
+    const registrations = directRegistrations(body);
+    if (registrations.length === 0 || registersInNestedFunction(body, registrations)) return;
+
+    const returns = returnStatements(body);
+    const line = lineOf(sourceFile, node);
+
+    const cleanupText = returns
+      .filter((statement) => isFunctionLiteral(statement.expression))
+      .map((statement) => normalizeReference(statement.getText()))
+      .join("\n");
+    const laterHandlesReleased = handlesAcquiredLater(body).every((handle) => cleanupText.includes(handle));
+
+    if (laterHandlesReleased && registrations.every((registration) => isReleasedOnEveryPath(registration, returns))) {
+      signals.push({
+        detectorId: "effect-cleanup-pairs",
+        ruleId: "effect-cleanup",
+        kind: "safe",
+        line,
+        message: "모든 등록이 cleanup에서 같은 대상·핸들러로 해제됩니다.",
+      });
+      return;
+    }
+
+    const leaksGlobally = registrations.some(isGlobalRegistration);
+    if (leaksGlobally && !returns.some(returnsSomething)) {
+      signals.push({
+        detectorId: "effect-cleanup-pairs",
+        ruleId: "effect-cleanup",
+        kind: "alarm",
+        line,
+        message: "window·document 리스너나 setInterval을 등록하고 cleanup을 반환하지 않아, 언마운트 뒤에도 남습니다.",
+      });
+    }
+  };
+
+  visit(sourceFile);
+  return signals;
+}

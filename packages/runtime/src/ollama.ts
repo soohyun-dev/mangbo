@@ -20,12 +20,34 @@ const DEFAULT_CONTEXT_TOKENS = 8192;
 /** 판정 하나에 필요한 출력은 100토큰 안팎이다. 이를 넘으면 폭주로 본다. */
 const MAX_OUTPUT_TOKENS = 512;
 const REQUEST_TIMEOUT_MS = 90_000;
+/** 모델 실행기가 죽으면(GPU 오류 등) Ollama가 다시 띄운다. 한 번 기다렸다 다시 묻는다. */
+const SERVER_ERROR_RETRIES = 1;
+const SERVER_ERROR_RETRY_DELAY_MS = 3_000;
 
-/** 출력 형식을 JSON 스키마로 강제해 로컬 모델을 호출한다. 추론(thinking) 출력은 끈다. */
+/** 모델 서버 내부 오류 (5xx). 실행기 재시작으로 풀리는 일이 많아 다시 시도할 수 있다. */
+class ModelServerError extends Error {}
+
+/**
+ * 출력 형식을 JSON 스키마로 강제해 로컬 모델을 호출한다. 추론(thinking) 출력은 끈다.
+ * 서버 내부 오류는 한 번 다시 시도하고, 그래도 실패하면 무효 출력으로 본다 (경보하지 않는 쪽).
+ * 서버에 닿지 않거나 모델이 없는 오류는 설정 문제이므로 그대로 던진다.
+ */
 export async function chatJson<T>(
   request: JsonChatRequest,
   baseUrl: string = DEFAULT_BASE_URL,
 ): Promise<JsonChatResult<T>> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await requestOnce<T>(request, baseUrl);
+    } catch (error) {
+      if (!(error instanceof ModelServerError)) throw error;
+      if (attempt >= SERVER_ERROR_RETRIES) throw new InvalidModelOutputError(error.message);
+      await new Promise((resolve) => setTimeout(resolve, SERVER_ERROR_RETRY_DELAY_MS));
+    }
+  }
+}
+
+async function requestOnce<T>(request: JsonChatRequest, baseUrl: string): Promise<JsonChatResult<T>> {
   const startedAt = performance.now();
   const response = await fetch(`${baseUrl}/api/chat`, {
     method: "POST",
@@ -53,6 +75,9 @@ export async function chatJson<T>(
     throw error;
   });
 
+  if (response.status >= 500) {
+    throw new ModelServerError(`로컬 모델 서버 오류 (${response.status}): ${await response.text()}`);
+  }
   if (!response.ok) {
     throw new Error(`로컬 모델 호출 실패 (${response.status}): ${await response.text()}`);
   }

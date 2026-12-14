@@ -1,13 +1,9 @@
 import ts from "typescript";
 import { calleeName, isFunctionLiteral, lineOf, visitDescendants } from "../ast.ts";
+import { asRegistration } from "../registrations.ts";
 import type { Site } from "./site.ts";
 
 const EFFECT_HOOKS = new Set(["useEffect", "useLayoutEffect"]);
-/**
- * 정리가 필요한 등록. 한 번 실행하고 끝나는 타이머(setTimeout, requestAnimationFrame)는
- * 스스로 끝나므로 넣지 않는다.
- */
-const REGISTRATION_NAMES = /^(addEventListener|setInterval|subscribe|listen|watch|observe|on[A-Z]\w*)$/;
 
 /** useEffect 안에서 리스너·인터벌·구독을 등록하는 곳마다 지점 하나. 등록이 없는 effect는 묻지 않는다. */
 export function findEffectSites(sourceFile: ts.SourceFile): Site[] {
@@ -20,7 +16,7 @@ export function findEffectSites(sourceFile: ts.SourceFile): Site[] {
 
     const registrations: string[] = [];
     visitDescendants(callback.body, (child) => {
-      if (ts.isCallExpression(child) && REGISTRATION_NAMES.test(calleeName(child) ?? "")) {
+      if (ts.isCallExpression(child) && asRegistration(child)) {
         registrations.push(`line ${lineOf(sourceFile, child)}: ${child.getText(sourceFile)}`);
       }
     });
