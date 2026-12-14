@@ -30,7 +30,7 @@ function absoluteLinks(markdown: string): string {
   return markdown
     .replace(/(src=")(assets\/[^"]+)/g, `$1${REPOSITORY}/raw/main/$2`)
     .replace(/(\]\()((?:docs|assets)\/[^)]+|LICENSE)/g, `$1${REPOSITORY}/blob/main/$2`)
-    .replace(/(href=")(docs\/[^"]+)/g, `$1${REPOSITORY}/blob/main/$2`);
+    .replace(/(href=")(docs\/[^"]+|README\.ko\.md)/g, `$1${REPOSITORY}/blob/main/$2`);
 }
 
 writeFileSync(join(here, "README.md"), absoluteLinks(readFileSync(join(root, "README.md"), "utf8")));
