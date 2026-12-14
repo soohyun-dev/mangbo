@@ -14,6 +14,7 @@ import { repositoryRoot } from "./diff.ts";
 import { type MangboConfig, readConfig } from "./config.ts";
 import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
+import { relaunchWithLargerHeap } from "./heap.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
 import { activeRules, loadPluginRules, PluginError } from "./plugins.ts";
 import { checkoutPullRequest, postReport, pullRequestInfo } from "./pullRequest.ts";
@@ -181,6 +182,8 @@ async function runPullRequest(args: string[]): Promise<number> {
 }
 
 async function main(): Promise<number> {
+  const relaunched = relaunchWithLargerHeap();
+  if (relaunched !== undefined) return relaunched;
   const [command, ...args] = process.argv.slice(2);
   if (command === "review") return runReview(args);
   if (command === "--version" || command === "-v") {

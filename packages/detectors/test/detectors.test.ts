@@ -49,6 +49,18 @@ useEffect(() => {
     assert.deepEqual(detectInSource(sourceFile, checker), []);
   });
 
+  it("선택적 호출로 받은 해제 함수도 cleanup이다 (inbox-zero)", () => {
+    const { sourceFile, checker } = typedSnippet(`${TYPED_PRELUDE}
+declare function desktopApp(): { onInboxShown?: (listener: () => void) => () => void } | undefined;
+declare const enabled: boolean;
+useEffect(() => {
+  if (!enabled) return;
+  return desktopApp()?.onInboxShown?.(() => {});
+}, [enabled]);`);
+    const [signal] = detectInSource(sourceFile, checker);
+    assert.equal(signal?.detectorId, "effect-returns-subscription");
+  });
+
   it("조건부로만 해제하면 안전으로 보지 않는다 (A4)", () => {
     assert.deepEqual(signalsFor("A4"), []);
   });

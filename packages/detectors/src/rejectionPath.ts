@@ -211,5 +211,74 @@ export function hasRejectionPath(expression: ts.Expression, checker: ts.TypeChec
 export function promiseSiteSeverity(sourceFile: ts.SourceFile, line: number, checker?: ts.TypeChecker): Severity {
   if (!checker) return "critical";
   const target = findPromiseSiteTargets(sourceFile).find((candidate) => lineOf(sourceFile, candidate.node) === line);
-  return target ? severityOf(new RejectionPathFinder(checker).originsOf(target.promise)) : "critical";
+  if (!target) return "critical";
+  if (notifiesUserOnFailure(target.promise, checker)) return "minor";
+  return severityOf(new RejectionPathFinder(checker).originsOf(target.promise));
+}
+
+/** 사용자에게 실패를 알리는 호출: toast, toast.error, notifications.show, message.error, setError … */
+const USER_FEEDBACK = /^(toast|notify|alert|enqueueSnackbar|showToast|showError|setError)$|^(toast|notifications?)\.\w+$|(^|\.)message\.error$/;
+
+function notifiesUser(block: ts.Node): boolean {
+  let found = false;
+  visitWithinFunction(block, (node) => {
+    if (ts.isCallExpression(node) && USER_FEEDBACK.test(node.expression.getText())) found = true;
+  });
+  return found;
+}
+
+/**
+ * 실패하면 사용자에게 알리고 나서 다시 던지는 호출인가. rejection은 남지만 화면은 실패를 알려 주므로 경미로 둔다.
+ * - 본문 전체를 감싼 try의 catch가 알린다 (`catch (err) { toast(…); throw err }`)
+ * - `useMutation({ onError })`의 `mutateAsync`
+ */
+function notifiesUserOnFailure(promise: ts.Expression, checker: ts.TypeChecker): boolean {
+  const call = unwrap(promise);
+  if (!ts.isCallExpression(call)) return false;
+  const mutation = mutationOf(call.expression, checker);
+  if (mutation) return hasOnError(mutation);
+  const fn = new CalleeResolver(checker).functionOf(call.expression);
+  if (!fn?.body || !ts.isBlock(fn.body)) return false;
+  const statements = fn.body.statements;
+  const tryStatement = statements.find(ts.isTryStatement);
+  const awaitsOutside = statements.some((statement) => statement !== tryStatement && containsAwait(statement));
+  return tryStatement?.catchClause !== undefined && !awaitsOutside && notifiesUser(tryStatement.catchClause.block);
+}
+
+function containsAwait(node: ts.Node): boolean {
+  let found = ts.isAwaitExpression(node);
+  visitWithinFunction(node, (child) => {
+    if (ts.isAwaitExpression(child)) found = true;
+  });
+  return found;
+}
+
+/** `mutateAsync`(이름을 바꿔 받아도)가 나온 `useMutation(...)` 호출 */
+function mutationOf(callee: ts.Expression, checker: ts.TypeChecker): ts.CallExpression | undefined {
+  // `mutation.mutateAsync(...)`
+  if (ts.isPropertyAccessExpression(callee) && callee.name.text === "mutateAsync") {
+    const declaration = checker.getSymbolAtLocation(callee.expression)?.declarations?.[0];
+    const initializer = declaration && ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
+    return initializer && isUseMutation(initializer) ? (unwrap(initializer) as ts.CallExpression) : undefined;
+  }
+  // `const { mutateAsync: save } = useMutation(...)`
+  if (!ts.isIdentifier(callee)) return undefined;
+  const declaration = checker.getSymbolAtLocation(callee)?.declarations?.[0];
+  if (!declaration || !ts.isBindingElement(declaration) || (declaration.propertyName ?? declaration.name).getText() !== "mutateAsync") {
+    return undefined;
+  }
+  const holder = declaration.parent.parent;
+  const initializer = ts.isVariableDeclaration(holder) ? holder.initializer : undefined;
+  return initializer && isUseMutation(initializer) ? (unwrap(initializer) as ts.CallExpression) : undefined;
+}
+
+function isUseMutation(expression: ts.Expression): boolean {
+  const call = unwrap(expression);
+  return ts.isCallExpression(call) && calleeName(call) === "useMutation";
+}
+
+function hasOnError(mutation: ts.CallExpression): boolean {
+  return mutation.arguments.some(
+    (argument) => ts.isObjectLiteralExpression(argument) && argument.properties.some((property) => property.name?.getText() === "onError"),
+  );
 }

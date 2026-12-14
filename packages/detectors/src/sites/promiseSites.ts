@@ -81,6 +81,14 @@ rejection, or the UI never leaves its loading/pending state)?`,
   };
 }
 
+/**
+ * 명령줄 스크립트(`scripts/` 폴더, `#!`로 시작하는 파일)인가.
+ * 앱에 실리지 않고, 실패하면 Node가 오류를 보여 주며 끝나는 것이 바라는 동작이다.
+ */
+function isCommandLineScript(sourceFile: ts.SourceFile): boolean {
+  return /(^|\/)scripts\//.test(sourceFile.fileName) || sourceFile.text.startsWith("#!");
+}
+
 /** 실패가 처리되지 않을 수 있는 promise 식과, 지점 질문에 쓸 설명 */
 export interface PromiseSiteTarget {
   /** 질문에 보여 줄 노드 */
@@ -98,6 +106,7 @@ export interface PromiseSiteTarget {
  */
 export function findPromiseSiteTargets(sourceFile: ts.SourceFile): PromiseSiteTarget[] {
   const targets: PromiseSiteTarget[] = [];
+  if (isCommandLineScript(sourceFile)) return targets;
 
   visitDescendants(sourceFile, (node) => {
     if (ts.isCallExpression(node) && isOutermostCall(node) && isUnhandledThenChain(node) && isDiscarded(node)) {

@@ -3,7 +3,7 @@
  * 실제 사용 형태(PR 단위 리뷰)에서 PR당 경보·오탐 부담을 잰다. M1 완료 기준: PR당 오탐 0.2 미만.
  *
  * 원본 레포는 건드리지 않는다: 임시 폴더에 로컬 복제본을 만들고 그 안에서 PR 머지 직전 커밋을 꺼낸다.
- * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json]
+ * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json] [--only=<커밋,…>]
  *
  * 머지 커밋으로 들어온 PR과 squash 머지된 PR(제목 끝이 "(#123)")을 모두 찾는다.
  * 공개 저장소는 대부분 squash 머지를 쓴다.
@@ -66,7 +66,11 @@ async function main(): Promise<void> {
   const [repo, workDir] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
   if (!repo || !workDir) throw new Error("사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20]");
   const model = flag("model") ?? DEFAULT_MODEL;
-  const prs = mergedPrs(repo, flag("branch") ?? "main", Number(flag("prs") ?? DEFAULT_PR_COUNT));
+  // --only=abc1234,def5678: 그 머지 커밋의 PR만 (고친 뒤 경보가 났던 PR만 다시 잴 때)
+  const only = flag("only")?.split(",").filter(Boolean);
+  const prs = mergedPrs(repo, flag("branch") ?? "main", Number(flag("prs") ?? DEFAULT_PR_COUNT)).filter(
+    (pr) => !only || only.some((prefix) => pr.head.startsWith(prefix)),
+  );
   // --in-place: 측정 전용으로 받아 둔 공개 저장소는 복제 없이 그 자리에서 돈다 (부분 복제본은 다시 복제할 수 없다)
   const clone = process.argv.includes("--in-place") ? repo : prepareClone(repo, workDir);
   const results = [];
