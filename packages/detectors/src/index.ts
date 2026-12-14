@@ -7,7 +7,7 @@ import type { Site } from "./sites/index.ts";
 
 export { inLanguage, type Language, type Localized, type Message, type Signal, type SignalKind } from "./signal.ts";
 export { parseSource } from "./ast.ts";
-export { projectProgram, typedSnippet, type TypedSource } from "./program.ts";
+export { type ConfigCache, configFileFor, configProject, projectProgram, typedSnippet, type TypedSource } from "./program.ts";
 export { findSites, type Site } from "./sites/index.ts";
 export type { Severity } from "./rejectionPath.ts";
 export {

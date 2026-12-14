@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 import { assessSource } from "../../core/src/assess.ts";
 import { narrateInKorean } from "../../core/src/narrate.ts";
@@ -8,6 +8,9 @@ import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
 import { buildSnapshots, findTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import {
+  type ConfigCache,
+  configFileFor,
+  configProject,
   inLanguage,
   type Language,
   type Message,
@@ -37,20 +40,90 @@ const SKIPPED = /(\.d\.ts|\.test\.[jt]sx?|\.spec\.[jt]sx?|\.stories\.[jt]sx?)$/;
 const TYPED_SOURCE = /\.(ts|tsx|mts|cts)$/;
 
 /**
+ * 바뀐 파일이 속한 프로젝트(tsconfig)마다 지금 시점의 Program을 한 번만 만든다.
+ * 모노레포에서는 패키지마다 경로 별칭이 달라서, 저장소 루트의 설정 하나로는 import를 따라가지 못한다.
+ * 규칙 판정과 굴 지도가 같은 Program을 같이 쓴다.
+ */
+class Projects {
+  readonly root: string;
+  private readonly filesByConfig = new Map<string | undefined, string[]>();
+  private readonly programs = new Map<string | undefined, ts.Program>();
+  private readonly configs: ConfigCache = new Map();
+
+  constructor(root: string, files: string[]) {
+    this.root = root;
+    for (const file of files) {
+      const config = configFileFor(file, root, this.configs);
+      this.filesByConfig.set(config, [...(this.filesByConfig.get(config) ?? []), file]);
+    }
+  }
+
+  /** 파일이 속한 tsconfig. 저장소 안에 없으면 undefined */
+  configOf(file: string): string | undefined {
+    for (const [config, files] of this.filesByConfig) if (files.includes(file)) return config;
+    return configFileFor(file, this.root, this.configs);
+  }
+
+  program(config: string | undefined): ts.Program {
+    let program = this.programs.get(config);
+    if (!program) {
+      const files = (this.filesByConfig.get(config) ?? []).filter((file) => existsSync(file));
+      if (config) {
+        const { rootNames, options } = configProject(config, files, this.configs);
+        program = ts.createProgram(rootNames, options);
+      } else {
+        program = projectProgram(this.root, files);
+      }
+      this.programs.set(config, program);
+    }
+    return program;
+  }
+}
+
+/** 흐름의 첫 단계 파일 (저장소 기준 경로) */
+function flowStart(flow: Flow): string {
+  return flow.steps[0].split("#")[0];
+}
+
+/**
  * 굴 지도 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러, 그리고 끊긴 짝(이벤트·Context).
  * 둘 다 변경 전·후 프로젝트를 타입 검사기로 비교하므로 tsconfig가 있는 TypeScript 프로젝트에서만 본다.
  */
-function typedBreaks(root: string, base: string, changed: string[], flows: Flow[], language: Language): BurrowFindings {
-  if (!ts.findConfigFile(root, ts.sys.fileExists)) return { breaks: [], notices: [] };
-  const typed = changed.filter((file) => TYPED_SOURCE.test(file));
-  if (typed.length === 0) return { breaks: [], notices: [] };
+function typedBreaks(projects: Projects, base: string, changed: string[], flows: Flow[], language: Language): BurrowFindings {
+  const root = projects.root;
+  const typed = changed.filter((file) => TYPED_SOURCE.test(file)).map((file) => join(root, file));
+  const byConfig = new Map<string, string[]>();
+  for (const file of typed) {
+    const config = projects.configOf(file);
+    if (config) byConfig.set(config, [...(byConfig.get(config) ?? []), file]);
+  }
 
+  const findings: BurrowFindings = { breaks: [], notices: [] };
+  for (const [config, changedFiles] of byConfig) {
+    const projectFlows = flows.filter((flow) => projects.configOf(join(root, flowStart(flow))) === config);
+    const found = projectBreaks(projects.program(config), dirname(config), changedFiles, base, root, projectFlows, language);
+    findings.breaks.push(...found.breaks);
+    findings.notices.push(...found.notices);
+  }
+  return findings;
+}
+
+/** tsconfig 하나 안에서 변경 전·후를 비교한다 */
+function projectBreaks(
+  head: ts.Program,
+  projectDir: string,
+  changedFiles: string[],
+  base: string,
+  root: string,
+  flows: Flow[],
+  language: Language,
+): BurrowFindings {
   const input = {
-    projectDir: root,
-    changedFiles: typed.map((file) => join(root, file)),
+    projectDir,
+    changedFiles,
     baseContent: (file: string) => fileAtBase(base, relative(root, file), root),
   };
-  const snapshots = buildSnapshots(input);
+  const snapshots = buildSnapshots(input, head);
   const toBreak = (item: { file: string; line: number; message: Message; cause: string; path?: string[] }): BurrowBreak => ({
     file: relative(root, item.file),
     line: item.line,
@@ -95,11 +168,10 @@ interface BurrowFindings {
   notices: string[];
 }
 
-function burrowBreaks(cwd: string, base: string, flows: Flow[], language: Language): BurrowFindings {
-  const root = realpathSync(cwd);
-  const changed = changedFilesSince(base, root);
+function burrowBreaks(projects: Projects, changed: string[], base: string, flows: Flow[], language: Language): BurrowFindings {
+  const root = projects.root;
   if (changed.length === 0) return { breaks: [], notices: [] };
-  const typed = typedBreaks(root, base, changed, flows, language);
+  const typed = typedBreaks(projects, base, changed, flows, language);
   return { breaks: [...typed.breaks, ...routeBreaks(root, base, changed, language)], notices: typed.notices };
 }
 
@@ -113,17 +185,20 @@ function overlapsChange(site: Site, ranges: LineRange[]): boolean {
  */
 export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   const language = options.language ?? "ko";
-  const changed = changedLinesSince(options.base, options.cwd);
+  const root = realpathSync(options.cwd);
+  const changed = changedLinesSince(options.base, root);
   const files = [...changed].filter(([file]) => REVIEWABLE.test(file) && !SKIPPED.test(file));
+  const changedFiles = changedFilesSince(options.base, root);
+  const projects = new Projects(root, [...new Set([...files.map(([file]) => file), ...changedFiles])].map((file) => join(root, file)));
   const alarms: FileAlarm[] = [];
   let siteCount = 0;
   let elapsedMs = 0;
-  // 바뀐 파일에서 부르는 함수의 정의를 다른 파일까지 따라가기 위한 프로젝트 Program
-  const program = projectProgram(options.cwd, files.map(([file]) => join(options.cwd, file)));
-  const checker = program.getTypeChecker();
 
   for (const [file, ranges] of files) {
-    const path = join(options.cwd, file);
+    const path = join(root, file);
+    // 바뀐 파일에서 부르는 함수의 정의를 다른 파일까지 따라가기 위한 프로젝트 Program
+    const program = projects.program(projects.configOf(path));
+    const checker = program.getTypeChecker();
     const sourceFile = program.getSourceFile(path) ?? parseSource(readFileSync(path, "utf8"), file);
     const assessments = await assessSource(
       sourceFile,
@@ -153,7 +228,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
     0,
   );
-  const burrow = burrowBreaks(options.cwd, options.base, options.flows ?? [], language);
+  const burrow = burrowBreaks(projects, changedFiles, options.base, options.flows ?? [], language);
   return {
     fileCount: files.length,
     changedLineCount,

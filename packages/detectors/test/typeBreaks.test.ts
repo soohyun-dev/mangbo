@@ -54,6 +54,24 @@ describe("굴 지도: diff 밖에서 새로 깨진 파일", () => {
     assert.match(result[0].message, /round/);
   });
 
+  it("테스트·스토리 파일이 깨지는 것은 앱이 깨지는 것이 아니다", () => {
+    const result = breaks(
+      {
+        "src/draws.ts": "export interface Draw { drawNo: number }\nexport const latest: Draw = { drawNo: 1 };\n",
+        "src/draws.test.ts": 'import { latest } from "./draws";\nexport const n: number = latest.round;\n',
+        "src/__tests__/page.ts": 'import { latest } from "../draws";\nexport const n: number = latest.round;\n',
+        "src/tests/helpers/ui.ts": 'import { latest } from "../../draws";\nexport const n: number = latest.round;\n',
+        "src/test-utils.ts": 'import { latest } from "./draws";\nexport const n: number = latest.round;\n',
+        "src/page.ts": 'import { latest } from "./draws";\nexport const title = `${latest.round}회`;\n',
+      },
+      { "src/draws.ts": "export interface Draw { round: number }\nexport const latest: Draw = { round: 1 };\n" },
+    );
+    assert.deepEqual(
+      result.map((item) => item.file),
+      ["src/page.ts"],
+    );
+  });
+
   it("간접 import(page → format → draws)도 따라간다", () => {
     const result = breaks(
       {
