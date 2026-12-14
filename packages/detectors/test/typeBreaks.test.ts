@@ -31,7 +31,12 @@ describe("굴 지도: diff 밖에서 새로 깨진 파일", () => {
       changedFiles,
       baseContent: (file) => base[file.slice(dir.length + 1)],
     });
-    return result.map((item) => ({ ...item, file: item.file.slice(dir.length + 1), cause: item.cause.slice(dir.length + 1) }));
+    return result.map((item) => ({
+      ...item,
+      file: item.file.slice(dir.length + 1),
+      cause: item.cause.slice(dir.length + 1),
+      path: item.path.map((file) => file.slice(dir.length + 1)),
+    }));
   }
 
   it("타입 필드 이름을 바꾸면 그 타입을 쓰는 다른 파일이 깨진다", () => {
@@ -61,6 +66,7 @@ describe("굴 지도: diff 밖에서 새로 깨진 파일", () => {
     assert.equal(result.length, 1);
     assert.equal(result[0].file, "src/page.ts");
     assert.equal(result[0].cause, "src/draws.ts");
+    assert.deepEqual(result[0].path, ["src/draws.ts", "src/format.ts", "src/page.ts"]);
   });
 
   it("원래부터 있던 에러는 이번 변경 탓이 아니다", () => {

@@ -15,6 +15,8 @@ export interface TypeBreak {
   message: string;
   /** 이 파일까지 이어지는 import 경로의 출발점인 바뀐 파일 (절대 경로) */
   cause: string;
+  /** 바뀐 파일에서 이 파일까지의 import 경로 (양 끝 포함, 절대 경로) */
+  path: string[];
 }
 
 export interface TypeBreakInput {
@@ -47,8 +49,8 @@ function importedFiles(sourceFile: ts.SourceFile, program: ts.Program): string[]
   return imported;
 }
 
-/** 바뀐 파일에서 출발해 import를 거꾸로 따라간다: 영향을 받을 수 있는 파일 → 출발한 바뀐 파일 */
-function dependentsOf(changed: Set<string>, programs: ts.Program[]): Map<string, string> {
+/** 바뀐 파일에서 출발해 import를 거꾸로 따라간다: 영향을 받을 수 있는 파일 → 바뀐 파일에서 그 파일까지의 경로 */
+function dependentsOf(changed: Set<string>, programs: ts.Program[]): Map<string, string[]> {
   const importers = new Map<string, Set<string>>();
   for (const program of programs) {
     for (const sourceFile of program.getSourceFiles().filter(isProjectSource)) {
@@ -60,17 +62,18 @@ function dependentsOf(changed: Set<string>, programs: ts.Program[]): Map<string,
     }
   }
 
-  const reachedFrom = new Map<string, string>();
-  const queue = [...changed].map((file) => ({ file, cause: file }));
+  // 너비 우선이라 처음 닿은 경로가 가장 짧다
+  const paths = new Map<string, string[]>();
+  const queue = [...changed].map((file) => [file]);
   while (queue.length > 0) {
-    const { file, cause } = queue.shift()!;
-    for (const importer of importers.get(file) ?? []) {
-      if (reachedFrom.has(importer) || changed.has(importer)) continue;
-      reachedFrom.set(importer, cause);
-      queue.push({ file: importer, cause });
+    const path = queue.shift()!;
+    for (const importer of importers.get(path.at(-1)!) ?? []) {
+      if (paths.has(importer) || changed.has(importer)) continue;
+      paths.set(importer, [...path, importer]);
+      queue.push([...path, importer]);
     }
   }
-  return reachedFrom;
+  return paths;
 }
 
 /** 기준 시점의 프로젝트: 바뀐 파일만 기준 내용으로 바꿔 끼운다 */
@@ -133,7 +136,8 @@ export function findTypeBreaks(input: TypeBreakInput, snapshots: Snapshots = bui
         file,
         line: diagnostic.file!.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line + 1,
         message: ts.flattenDiagnosticMessageText(diagnostic.messageText, " "),
-        cause: dependents.get(file)!,
+        cause: dependents.get(file)![0],
+        path: dependents.get(file)!,
       };
     });
 }
