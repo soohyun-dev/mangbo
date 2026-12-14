@@ -6,6 +6,7 @@ import { narrateInKorean } from "../../core/src/narrate.ts";
 import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
 import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
+import { findBoundaryBreaks } from "../../detectors/src/burrow/boundaryBreaks.ts";
 import { buildSnapshots, checkTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import {
   type ConfigCache,
@@ -162,7 +163,10 @@ function projectBreaks(
     );
   }
   return {
-    breaks: [...[...typeCheck.breaks, ...findPairBreaks(snapshots)].map(toBreak), ...flowBreaks],
+    breaks: [
+      ...[...typeCheck.breaks, ...findPairBreaks(snapshots), ...findBoundaryBreaks(snapshots, new Set(input.changedFiles))].map(toBreak),
+      ...flowBreaks,
+    ],
     notices,
   };
 }
