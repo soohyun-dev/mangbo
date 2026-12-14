@@ -79,7 +79,7 @@ In a scratch clone of a personal project, we make realistic changes and check th
 
 | Change | Result | Time |
 |---|---|---|
-| Rename one type field (1 line) | 37 places in 26 files outside the diff | 4.7s |
+| Rename one type field (1 line) | 25 places in 16 files outside the diff (test files excluded) | 4.7s |
 | Delete one page | 6 links that pointed to it | 2.4s |
 | Remove one `dispatchEvent` line | 1 listener that will never run | 3.8s |
 

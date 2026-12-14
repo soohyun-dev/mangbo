@@ -9,13 +9,13 @@ The Burrow Map finds **the connections your change broke outside the diff**. Lik
 
 ```
 🐍 Ground alarm — src/lib/lotto/types.ts  (Burrow Map)
-   This change breaks 37 places in 26 files: Property 'bonus' does not exist on type 'Draw'.
+   This change breaks 25 places in 16 files: Property 'bonus' does not exist on type 'Draw'.
    · src/lib/lotto/validate.ts:41
    · src/lib/lotto/validate.ts:52
    · src/lib/lotto/data.ts:5
    · src/lib/lotto/stats.ts:24
    · src/lib/lotto/stats.ts:197
-   · 32 more
+   · 20 more
 ```
 
 - One alarm per file that caused the break. Renaming a single name can break dozens of places, and you still get one alarm.
@@ -29,6 +29,8 @@ The Burrow Map runs the same check on **before the change** (the base branch) an
 
 - Places that were already broken are not this change's fault, so they are not reported.
 - Type errors inside the changed files themselves are already shown by your editor, so they are not reported.
+- Test and story files (`*.test.*`, `*.spec.*`, `*.stories.*`, `__tests__/`, `tests/`, `test-utils`) are not reported. A broken test doesn't break the shipped app, and your test run catches it.
+- In a monorepo, each changed file is checked with its nearest `tsconfig.json`, so package path aliases are followed.
 
 ---
 
@@ -151,7 +153,7 @@ If the config does not match the code (a missing function, or steps that were ne
 
 | Check | Experiment (broken on purpose in a scratch clone) | 24 real merged PRs |
 |---|---|---|
-| Type breaks | Renamed one field → 37 places in 26 files, 4.7s | 0 false positives |
+| Type breaks | Renamed one field → 25 places in 16 files (test files excluded), 4.7s | 0 false positives |
 | Broken links | Deleted the `/stats` page → 6 links, 2.4s | 0 false positives |
 | Broken pairs | Removed one `dispatchEvent` line → 1 orphaned listener, 3.8s | 0 false positives |
 | Declared flows | Made `useDraws` stop calling `loadDrawsClient` → 1 alarm | — |
