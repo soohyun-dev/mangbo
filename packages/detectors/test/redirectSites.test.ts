@@ -54,6 +54,10 @@ describe("오픈 리다이렉트 지점", () => {
 redirect(next);`,
       `const next = searchParams.get("next");
 if (isValidInternalRedirect(next)) redirect(next);`,
+      // documenso: 같은 변수에 검증한 값을 다시 담는다
+      `let returnTo = new URL(request.url).searchParams.get("returnTo") ?? undefined;
+returnTo = isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined;
+throw redirect(returnTo || "/");`,
       `function go() {
   const next = searchParams.get("next");
   if (!isSafeUrl(next)) return redirect("/");

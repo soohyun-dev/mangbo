@@ -46,6 +46,26 @@ function declarationOf(identifier: ts.Identifier): ts.VariableDeclaration | ts.B
   return undefined;
 }
 
+/** `let` 변수라면 쓰이는 곳 앞의 마지막 대입 값, 아니면 초기값 (`x = isValid(x) ? x : undefined`를 따라간다) */
+function latestValue(declaration: ts.VariableDeclaration, use: ts.Identifier): ts.Expression | undefined {
+  const scope = declaration.parent?.parent?.parent;
+  if (!scope || !ts.isIdentifier(declaration.name)) return declaration.initializer;
+  const name = declaration.name.text;
+  let latest: ts.Expression | undefined = declaration.initializer;
+  visitDescendants(scope, (node) => {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left) &&
+      node.left.text === name &&
+      node.end <= use.pos
+    ) {
+      latest = node.right;
+    }
+  });
+  return latest;
+}
+
 /** 리터럴 앞부분이 같은 사이트의 경로로 고정되는가: "/app/…"는 고정, "/"나 ""는 뒤에 "//evil.com"이 붙을 수 있다 */
 function fixesPath(prefix: string): boolean {
   return /^\/[^/\\]/.test(prefix) || /^https?:\/\/[^/]+\//.test(prefix);
@@ -97,7 +117,7 @@ function userInputOf(value: ts.Expression, depth = 0): ts.Expression | undefined
     const declaration = declarationOf(value);
     if (!declaration) return undefined;
     if (ts.isParameter(declaration)) return value.text === "searchParams" ? value : undefined;
-    if (ts.isVariableDeclaration(declaration)) return next(declaration.initializer);
+    if (ts.isVariableDeclaration(declaration)) return next(latestValue(declaration, value));
     // `const { next } = searchParams` → searchParams.next
     const pattern = declaration.parent;
     const holder = pattern.parent;
