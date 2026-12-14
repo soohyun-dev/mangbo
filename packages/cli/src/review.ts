@@ -64,6 +64,19 @@ class Projects {
     return configFileFor(file, this.root, this.configs);
   }
 
+  /** 바뀐 파일이 속한 프로젝트들 (tsconfig가 없는 파일 묶음은 undefined) */
+  projectConfigs(): (string | undefined)[] {
+    return [...this.filesByConfig.keys()];
+  }
+
+  /**
+   * 다 쓴 프로젝트의 Program을 놓는다.
+   * 여러 패키지를 함께 바꾼 PR에서 모든 패키지의 Program을 한꺼번에 들고 있으면 메모리가 모자란다.
+   */
+  release(config: string | undefined): void {
+    this.programs.delete(config);
+  }
+
   program(config: string | undefined): ts.Program {
     let program = this.programs.get(config);
     if (!program) {
@@ -89,23 +102,23 @@ function flowStart(flow: Flow): string {
  * 흐름 점검 ①: 이번 변경으로 diff 밖의 파일에 새로 생긴 타입 에러, 그리고 끊긴 짝(이벤트·Context).
  * 둘 다 변경 전·후 프로젝트를 타입 검사기로 비교하므로 tsconfig가 있는 TypeScript 프로젝트에서만 본다.
  */
-function typedBreaks(projects: Projects, base: string, changed: string[], flows: Flow[], language: Language): BurrowFindings {
+function typedBreaks(
+  projects: Projects,
+  config: string | undefined,
+  base: string,
+  changed: string[],
+  flows: Flow[],
+  language: Language,
+): BurrowFindings {
   const root = projects.root;
-  const typed = changed.filter((file) => TYPED_SOURCE.test(file)).map((file) => join(root, file));
-  const byConfig = new Map<string, string[]>();
-  for (const file of typed) {
-    const config = projects.configOf(file);
-    if (config) byConfig.set(config, [...(byConfig.get(config) ?? []), file]);
-  }
+  const changedFiles = changed
+    .filter((file) => TYPED_SOURCE.test(file))
+    .map((file) => join(root, file))
+    .filter((file) => projects.configOf(file) === config);
+  if (!config || changedFiles.length === 0) return { breaks: [], notices: [] };
 
-  const findings: BurrowFindings = { breaks: [], notices: [] };
-  for (const [config, changedFiles] of byConfig) {
-    const projectFlows = flows.filter((flow) => projects.configOf(join(root, flowStart(flow))) === config);
-    const found = projectBreaks(projects.program(config), dirname(config), changedFiles, base, root, projectFlows, language);
-    findings.breaks.push(...found.breaks);
-    findings.notices.push(...found.notices);
-  }
-  return findings;
+  const projectFlows = flows.filter((flow) => projects.configOf(join(root, flowStart(flow))) === config);
+  return projectBreaks(projects.program(config), dirname(config), changedFiles, base, root, projectFlows, language);
 }
 
 /** tsconfig 하나 안에서 변경 전·후를 비교한다 */
@@ -168,12 +181,6 @@ interface BurrowFindings {
   notices: string[];
 }
 
-function burrowBreaks(projects: Projects, changed: string[], base: string, flows: Flow[], language: Language): BurrowFindings {
-  const root = projects.root;
-  if (changed.length === 0) return { breaks: [], notices: [] };
-  const typed = typedBreaks(projects, base, changed, flows, language);
-  return { breaks: [...typed.breaks, ...routeBreaks(root, base, changed, language)], notices: typed.notices };
-}
 
 function overlapsChange(site: Site, ranges: LineRange[]): boolean {
   return ranges.some((range) => site.startLine <= range.end && range.start <= site.endLine);
@@ -194,10 +201,60 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   let siteCount = 0;
   let elapsedMs = 0;
 
+  const burrow: BurrowFindings = { breaks: [], notices: [] };
+  const flows = options.flows ?? [];
+
+  // 프로젝트(tsconfig)를 하나씩: 규칙 판정과 흐름 점검을 마치면 그 Program을 놓는다
+  for (const config of projects.projectConfigs()) {
+    const projectFiles = files.filter(([file]) => projects.configOf(join(root, file)) === config);
+    const found = await reviewProject(projects, config, projectFiles, options, language);
+    alarms.push(...found.alarms);
+    siteCount += found.siteCount;
+    elapsedMs += found.elapsedMs;
+    const breaks = typedBreaks(projects, config, options.base, changedFiles, flows, language);
+    burrow.breaks.push(...breaks.breaks);
+    burrow.notices.push(...breaks.notices);
+    projects.release(config);
+  }
+  if (changedFiles.length > 0) burrow.breaks.push(...routeBreaks(root, options.base, changedFiles, language));
+
+  const changedLineCount = files.reduce(
+    (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
+    0,
+  );
+  return {
+    fileCount: files.length,
+    changedLineCount,
+    siteCount,
+    alarms,
+    burrowBreaks: burrow.breaks,
+    notices: burrow.notices,
+    elapsedMs,
+  };
+}
+
+interface ProjectReview {
+  alarms: FileAlarm[];
+  siteCount: number;
+  elapsedMs: number;
+}
+
+/** 프로젝트 하나에서 바뀐 파일들의 의심 지점을 판정한다 */
+async function reviewProject(
+  projects: Projects,
+  config: string | undefined,
+  files: [string, LineRange[]][],
+  options: ReviewOptions,
+  language: Language,
+): Promise<ProjectReview> {
+  const root = projects.root;
+  const alarms: FileAlarm[] = [];
+  let siteCount = 0;
+  let elapsedMs = 0;
   for (const [file, ranges] of files) {
     const path = join(root, file);
     // 바뀐 파일에서 부르는 함수의 정의를 다른 파일까지 따라가기 위한 프로젝트 Program
-    const program = projects.program(projects.configOf(path));
+    const program = projects.program(config);
     const checker = program.getTypeChecker();
     const sourceFile = program.getSourceFile(path) ?? parseSource(readFileSync(path, "utf8"), file);
     const assessments = await assessSource(
@@ -223,19 +280,5 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
       alarms.push({ file, assessment: { ...assessment, failureScenario: report } });
     }
   }
-
-  const changedLineCount = files.reduce(
-    (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
-    0,
-  );
-  const burrow = burrowBreaks(projects, changedFiles, options.base, options.flows ?? [], language);
-  return {
-    fileCount: files.length,
-    changedLineCount,
-    siteCount,
-    alarms,
-    burrowBreaks: burrow.breaks,
-    notices: burrow.notices,
-    elapsedMs,
-  };
+  return { alarms, siteCount, elapsedMs };
 }
