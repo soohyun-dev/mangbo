@@ -9,8 +9,9 @@ export type HookPlan =
   | { action: "write"; path: string }
   | { action: "skip"; reason: string };
 
+/** 실패는 호출한 쪽이 처리한다: git의 오류 문구가 사용자 화면에 새지 않게 stderr를 받아 둔다 */
 function git(args: string[], cwd: string): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 /** push 직전에 바뀐 줄만 순찰한다. MANGBO_SKIP=1이면 건너뛴다. reviewCommand는 `mangbo review --hook ...` 전체. */
