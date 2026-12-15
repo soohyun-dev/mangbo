@@ -3,7 +3,7 @@
  * 실제 사용 형태(PR 단위 리뷰)에서 PR당 경보·오탐 부담을 잰다. M1 완료 기준: PR당 오탐 0.2 미만.
  *
  * 원본 레포는 건드리지 않는다: 임시 폴더에 로컬 복제본을 만들고 그 안에서 PR 머지 직전 커밋을 꺼낸다.
- * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json] [--only=<커밋,…>] [--burrow-only]
+ * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json] [--only=<커밋,…>] [--burrow-only] [--rules=<규칙 id,…>]
  *
  * 머지 커밋으로 들어온 PR과 squash 머지된 PR(제목 끝이 "(#123)")을 모두 찾는다.
  * 공개 저장소는 대부분 squash 머지를 쓴다.
@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { review } from "../../cli/src/review.ts";
+import { BUILTIN_RULES, type Rule } from "../../detectors/src/index.ts";
 
 const DEFAULT_PR_COUNT = 20;
 const DEFAULT_MODEL = "qwen3.5:9b";
@@ -62,6 +63,19 @@ function prepareClone(repo: string, workDir: string): string {
   return clone;
 }
 
+/**
+ * --burrow-only: 규칙(모델 판정)을 끄고 흐름 점검만 잰다. 모델이 필요 없어 빠르다.
+ * --rules=a,b: 그 기본 규칙만 잰다 (새 규칙만 많은 PR에 돌려 볼 때).
+ */
+function selectedRules(): Rule[] | undefined {
+  if (process.argv.includes("--burrow-only")) return [];
+  const ids = process.argv.find((arg) => arg.startsWith("--rules="))?.slice("--rules=".length).split(",");
+  if (!ids) return undefined;
+  const unknown = ids.filter((id) => !BUILTIN_RULES.some((rule) => rule.id === id));
+  if (unknown.length > 0) throw new Error(`알 수 없는 규칙: ${unknown.join(", ")}`);
+  return BUILTIN_RULES.filter((rule) => ids.includes(rule.id));
+}
+
 async function main(): Promise<void> {
   const [repo, workDir] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
   if (!repo || !workDir) throw new Error("사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20]");
@@ -80,8 +94,7 @@ async function main(): Promise<void> {
     let summary;
     try {
       // 측정에는 한국어 다듬기가 필요 없다: 모델의 영어 설명을 그대로 기록한다
-      // --burrow-only: 규칙(모델 판정)을 끄고 흐름 점검만 잰다. 모델이 필요 없어 빠르다
-      const rules = process.argv.includes("--burrow-only") ? [] : undefined;
+      const rules = selectedRules();
       summary = await review({ cwd: clone, base: pr.base, model, language: "en", rules });
     } catch (error) {
       // 한 PR이 실패해도 측정은 이어 간다
