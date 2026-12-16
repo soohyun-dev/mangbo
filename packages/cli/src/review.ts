@@ -23,6 +23,7 @@ import {
 } from "../../detectors/src/index.ts";
 import { changedFilesSince, changedLinesSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
 import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
+import { BURROW_MAP_RULE_ID, isIgnored } from "./ignore.ts";
 
 export interface ReviewOptions {
   cwd: string;
@@ -242,6 +243,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     projects.release(config);
   }
   if (changedFiles.length > 0) burrow.breaks.push(...routeBreaks(root, options.base, changedFiles, language));
+  const burrowBreaks = burrow.breaks.filter((item) => !breakIgnored(root, item));
 
   const changedLineCount = files.reduce(
     (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
@@ -252,10 +254,17 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     changedLineCount,
     siteCount,
     alarms,
-    burrowBreaks: burrow.breaks,
+    burrowBreaks,
     notices: burrow.notices,
     elapsedMs,
   };
+}
+
+/** 깨진 곳에 `mangbo-ignore burrow-map`을 달아 두었는가 */
+function breakIgnored(root: string, item: BurrowBreak): boolean {
+  const path = join(root, item.file);
+  if (!existsSync(path)) return false;
+  return isIgnored(readFileSync(path, "utf8"), item.line, BURROW_MAP_RULE_ID);
 }
 
 interface ProjectReview {
@@ -292,7 +301,7 @@ async function reviewProject(
         rules: options.rules,
         language,
         useDetectors: true,
-        siteFilter: (site) => overlapsChange(site, ranges),
+        siteFilter: (site) => overlapsChange(site, ranges) && !isIgnored(sourceFile.text, site.startLine, site.ruleId),
       },
       checker,
     );

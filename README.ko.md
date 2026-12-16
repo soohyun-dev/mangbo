@@ -192,6 +192,12 @@ mangbo pr 42        # GitHub PR #42 순찰 (--post: PR 코멘트로 게시)
 </details>
 
 <details>
+<summary><strong>경보가 틀렸으면요?</strong></summary>
+
+그 자리에서 끕니다. 줄 끝에 `// mangbo-ignore`, 또는 윗줄에 `// mangbo-ignore unhandled-promise -- 이유`를 씁니다. [경보 하나만 끄기](docs/ko/guide/alarms.md#경보-하나만-끄기)를 보세요. 그 코드와 함께 [이슈](https://github.com/soohyun-dev/mangbo/issues)도 남겨 주세요. 망보가 가장 신경 쓰는 버그가 오탐입니다.
+</details>
+
+<details>
 <summary><strong>다른 모델을 써도 되나요?</strong></summary>
 
 네, Ollama 모델이면 됩니다. `--model=<이름>`이나 설정 파일의 `"model"`로 바꿉니다. 큰 모델은 조금 더 잡지만 오탐도 늘어납니다. 비교는 [정확도](docs/ko/ACCURACY.md#모델-비교)에 있습니다.

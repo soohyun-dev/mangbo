@@ -16,6 +16,29 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 
 **Critical** alarms block the push, **minor** ones are only shown. To turn rules off or add your own, see [Configuration](configuration.md#disabledrules) and [Writing rules](writing-rules.md).
 
+### Turning one alarm off
+
+When an alarm is wrong, or the code is that way on purpose, silence it where it is with a comment:
+
+```ts
+save(); // mangbo-ignore
+// mangbo-ignore unhandled-promise -- the next poll retries
+poll();
+```
+
+```tsx
+{/* mangbo-ignore html-injection */}
+<div dangerouslySetInnerHTML={{ __html: trustedHtml }} />
+```
+
+- Put it at the end of the alarm's line, or on a comment line right above it.
+- Name rule ids (comma-separated) to silence only those. With no id, every rule on that line is silenced.
+- `mangbo-ignore-file` anywhere in a file silences the whole file (optionally only the rules you name).
+- For a Burrow Map break, put `mangbo-ignore burrow-map` on the broken line.
+- Anything after `--` is your reason. Mangbo does not read it, but your teammates will.
+
+Silenced spots are skipped before the model is asked.
+
 ---
 
 ## `html-injection`

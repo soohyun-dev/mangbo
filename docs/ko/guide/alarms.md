@@ -16,6 +16,29 @@
 
 **크리티컬**은 push를 막고, **경미**는 보여 주기만 합니다. 규칙을 끄거나 직접 추가하려면 [설정](configuration.md#disabledrules)과 [규칙 만들기](writing-rules.md)를 보세요.
 
+### 경보 하나만 끄기
+
+경보가 틀렸거나 일부러 그렇게 둔 코드라면, 그 자리에 주석을 달아 끕니다.
+
+```ts
+save(); // mangbo-ignore
+// mangbo-ignore unhandled-promise -- 다음 폴링에서 다시 시도한다
+poll();
+```
+
+```tsx
+{/* mangbo-ignore html-injection */}
+<div dangerouslySetInnerHTML={{ __html: trustedHtml }} />
+```
+
+- 경보 줄 끝이나, 바로 윗줄(주석만 있는 줄)에 씁니다.
+- 규칙 id를 쉼표로 적으면 그 규칙만 끕니다. id가 없으면 그 줄의 모든 규칙을 끕니다.
+- 파일 어디에든 `mangbo-ignore-file`을 쓰면 파일 전체를 끕니다. 규칙 id를 적으면 그 규칙만 끕니다.
+- 흐름 점검으로 깨진 곳은 그 줄에 `mangbo-ignore burrow-map`을 씁니다.
+- `--` 뒤는 이유입니다. 망보는 읽지 않지만 팀원은 읽습니다.
+
+꺼 둔 지점은 모델에 묻기 전에 건너뜁니다.
+
 ---
 
 ## `html-injection`
