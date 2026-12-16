@@ -1,14 +1,24 @@
 <p align="center">
-  <img src="assets/mangbo.jpg" alt="Mangbo: a meerkat sentry wearing a night-vision helmet and holding binoculars" width="240" />
+  <img src="assets/mangbo.jpg" alt="Mangbo: a meerkat sentry wearing a night-vision helmet and holding binoculars" width="260" />
 </p>
 
 <h1 align="center">Mangbo</h1>
 
-<p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
-
 <p align="center">
   <strong>The code reviewer that only cries wolf when there is a wolf.</strong><br />
-  Local-only. Low false positives. Built for TypeScript, React and Next.js.
+  Runs on your machine. Raises few false alarms. Built for TypeScript, React and Next.js.
+</p>
+
+<p align="center">
+  <a href="https://github.com/soohyun-dev/mangbo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/soohyun-dev/mangbo/ci.yml?branch=main&style=flat&colorA=000000&colorB=000000&label=build" alt="Build status" /></a>
+  <a href="https://www.npmjs.com/package/mangbo"><img src="https://img.shields.io/npm/v/mangbo?style=flat&colorA=000000&colorB=000000" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/mangbo"><img src="https://img.shields.io/npm/dm/mangbo?style=flat&colorA=000000&colorB=000000" alt="npm downloads" /></a>
+  <a href="https://ollama.com"><img src="https://img.shields.io/badge/runs%20on-Ollama-000000?style=flat&colorA=000000" alt="Runs on Ollama" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/mangbo?style=flat&colorA=000000&colorB=000000" alt="MIT license" /></a>
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.ko.md">한국어</a>
 </p>
 
 <p align="center">
@@ -23,7 +33,12 @@
 ---
 
 A meerkat colony posts a sentry, and the sentry only calls when a real predator shows up.
-*Mangbo* (망보, Korean for "keeping watch") works the same way. No style nits, no taste comments, only the bugs that will actually break in production.
+*Mangbo* (망보, Korean for "keeping watch") works the same way: no style nits, no taste comments, only the bugs that will actually break in production.
+
+```sh
+npx mangbo init    # once per project: checks the setup and installs a pre-push hook
+git push           # Mangbo now patrols every push
+```
 
 ```
 $ git push
@@ -42,68 +57,131 @@ $ git push
 error: failed to push some refs
 ```
 
+## Why Mangbo?
+
+|  | Linters | Cloud AI reviewers | **Mangbo** |
+|---|---|---|---|
+| Where your code goes | stays local | sent to a third-party server | **stays local** |
+| Cost | free | per seat or per token | **free** (a local model) |
+| What they flag | style and known patterns | anything the model notices | **critical bugs only**, minor ones folded away |
+| Breaks outside the diff | — | varies | **Burrow Map**: types, links, events, server/client boundary |
+| Decides with | fixed rules | a large model | structure first, then a small model, **3 votes, unanimous** |
+
 ## Features
 
-- **🔒 Local only** — Runs on a local LLM through [Ollama](https://ollama.com). Your code never leaves your machine, and there is no API bill.
-- **🎯 Low false positives first** — Suspicious spots are chosen deterministically, and when the code structure settles the question, the model is never asked. When it is asked, it gets one narrow question three times, and Mangbo only raises an alarm if all three answers agree.
-- **🕳️ Burrow Map** — Finds what your change breaks *outside the diff*: types, page links, event and Context pairs, the Next.js server/client boundary and route params, and flows you declare, compared before and after the change.
-- **⚛️ Frontend first** — TypeScript, JavaScript, React, Next.js.
-- **🪶 Small model** — The default model `qwen3.5:9b` runs on a 16 GB Mac, and Mangbo unloads it as soon as the patrol ends.
+- **🔒 Local only.** Runs on a local LLM through [Ollama](https://ollama.com). Your code never leaves your machine, and there is no API bill.
+- **🎯 Few false alarms, by design.** Suspicious spots are picked deterministically. When the code structure settles the question, the model is never asked. When it is asked, it gets one narrow question three times, and Mangbo only raises an alarm if all three answers agree.
+- **🕳️ Burrow Map.** Finds what your change breaks *outside the diff*: types, page links, event and Context pairs, the Next.js server/client boundary, route params, and flows you declare.
+- **📝 Critical vs. minor.** Critical alarms block the push. Minor ones are shown, folded away, and never block.
+- **🤖 Pull request comments.** `mangbo pr 42 --post` posts the report on the PR and updates it on every new push.
+- **🧩 Rule plugins.** Turn the bug your team keeps reintroducing into a rule.
+- **🪶 Small model.** The default `qwen3.5:9b` runs on a 16 GB Mac, and Mangbo unloads it as soon as the patrol ends.
 
 ## Quick start
 
 You need **Node.js 20+**, **Git** and **[Ollama](https://ollama.com)**.
 
 ```sh
-ollama pull qwen3.5:9b          # get the model (once)
+ollama pull qwen3.5:9b     # get the model (once)
 
 cd your-project
-npx mangbo init                 # check the setup and install a pre-push hook
-git push                        # Mangbo now patrols every push
+npx mangbo init            # check the setup and install the pre-push hook
+git push                   # patrolled
 ```
 
-Critical alarms stop the push. Minor alarms are shown but never block.
 In a hurry? `MANGBO_SKIP=1 git push` skips one patrol.
-
-Mangbo answers in your system language (Korean or English). Set `"language": "en"` in `.mangbo/config.json` or pass `--lang=en` to choose.
+Mangbo answers in your system language (English or Korean). Pass `--lang=en` or set `"language": "en"` in `.mangbo/config.json` to choose.
 
 ## What it catches
 
-| Alarm | What | Example |
+| Alarm | Rule | Example |
 |---|---|---|
-| 🦅 Sky alarm | Security | Untrusted values flowing into `dangerouslySetInnerHTML` or `innerHTML` |
-| 🐍 Ground alarm | Runtime crashes | A promise that can reject, with nobody handling the rejection |
-| 🦂 Lurking alarm | Bugs that will go off eventually | Listeners, subscriptions or timers registered in `useEffect` and never cleaned up |
-| 🐍 Burrow Map | Connections your change broke | A renamed type field breaks other files · a deleted page is still linked · an event nobody sends anymore |
+| 🦅 Sky | [`html-injection`](docs/guide/alarms.md#html-injection) | A URL value flowing into `dangerouslySetInnerHTML` or `innerHTML` |
+| 🦅 Sky | [`open-redirect`](docs/guide/alarms.md#open-redirect) | `redirect(searchParams.get("next"))` with no check |
+| 🐍 Ground | [`unhandled-promise`](docs/guide/alarms.md#unhandled-promise) | A request that can fail, with nobody handling it, so the screen stays loading |
+| 🐍 Ground | [`swallowed-navigation`](docs/guide/alarms.md#swallowed-navigation) | `redirect()` inside a `try` whose `catch` swallows it, so the page never moves |
+| 🦂 Lurking | [`effect-cleanup`](docs/guide/alarms.md#effect-cleanup) | A listener, subscription or interval set in `useEffect` and never removed |
+| 🐍 Ground | [Burrow Map](docs/guide/burrow-map.md) | A renamed field breaks 16 other files · a deleted page is still linked · a function passed from a server to a client component |
 
-See [Alarms](docs/guide/alarms.md) and [Burrow Map](docs/guide/burrow-map.md) for every rule, with examples.
+Every rule, with what makes it stay quiet, is in [Alarms](docs/guide/alarms.md).
+
+## Review every pull request
+
+Mangbo needs your local model, so run it on a machine that has Ollama, registered as a [self-hosted GitHub Actions runner](https://docs.github.com/actions/hosting-your-own-runners) with the label `mangbo`. Then add this workflow:
+
+```yaml
+# .github/workflows/mangbo.yml
+name: mangbo
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: [self-hosted, mangbo]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: npm ci --ignore-scripts      # types for the review
+      - run: npx --yes mangbo@latest pr ${{ github.event.pull_request.number }} --post
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+Each PR gets one comment, updated on every push. The check fails only on a critical alarm.
 
 ## How accurate is it?
 
-Mangbo is measured on **real code**, not on examples written to pass.
+Mangbo is measured on **real code**, not on examples written to pass. Every alarm below was opened and classified by hand.
 
 | Check | Result |
 |---|---|
-| Replaying 24 merged PRs (two personal Next.js projects) | 2 alarms, **both real bugs**, 0 false positives |
-| Burrow Map on the same 24 PRs | **0 false positives** |
-| Scanning unseen open source (excalidraw, 557 files) | 47 of 54 suspicious spots settled without the model, 6 alarms |
+| 24 merged PRs of two personal Next.js projects | 2 alarms, **both real bugs**, 0 false |
+| 750 merged PRs of 15 open-source repositories | measured as found, then the causes of false alarms were fixed, and the fixes were checked on repositories Mangbo had never seen |
+| Burrow Map alone on 550 PRs of 11 apps | 8 false at first, **0** after fixes |
+| The code just before 7 real bug fixes (recall) | **3 of 7** caught. Of the 4 misses, 2 need installed types and 2 are left alone on purpose |
 
-The method and its limits are in [Accuracy](docs/ACCURACY.md). Every measurement, including failed experiments, is logged (in Korean) in [M0-RESULTS](docs/M0-RESULTS.md).
+The full numbers, the method and its limits are in [Accuracy](docs/ACCURACY.md). Every measurement, including failed experiments, is logged (in Korean) in [M0-RESULTS](docs/M0-RESULTS.md).
 
 ## Commands
 
 ```sh
-mangbo init                # check the setup and install the pre-push hook (--uninstall to remove)
-mangbo review              # patrol the current branch against main
-mangbo pr 42               # patrol GitHub PR #42 (--post: post the report as a PR comment)
+mangbo init         # check the setup and install the pre-push hook (--uninstall to remove)
+mangbo review       # patrol the current branch against main
+mangbo pr 42        # patrol GitHub PR #42 (--post: comment on the PR)
 ```
 
-All options are in [Commands](docs/guide/commands.md), and the config file is described in [Configuration](docs/guide/configuration.md).
-Bugs that keep coming back in your team can become [rule plugins](docs/guide/writing-rules.md).
+Options are in [Commands](docs/guide/commands.md). Settings such as the model, the base branch or rules to turn off go in [`.mangbo/config.json`](docs/guide/configuration.md).
 
-## Status
+## FAQ
 
-**v0.3** is [on npm](https://www.npmjs.com/package/mangbo). Local patrols, the pre-push hook, PR comments, rule plugins and the Burrow Map all work. What comes next is in the [roadmap](docs/PLAN.md) (Korean).
+<details>
+<summary><strong>Does any code leave my machine?</strong></summary>
+
+No. The model runs in Ollama on your machine. The only thing ever sent anywhere is the report, and only when you ask for a PR comment with `--post`.
+</details>
+
+<details>
+<summary><strong>Why so few rules?</strong></summary>
+
+A reviewer that is often wrong teaches people to ignore it. Mangbo adds a rule only when it can show a real commit that introduced the bug and real code where the rule stays quiet. It would rather miss a bug than raise a false alarm.
+</details>
+
+<details>
+<summary><strong>Can I use a different model?</strong></summary>
+
+Yes, any Ollama model: `--model=<name>` or `"model"` in the config file. Bigger models catch a little more and raise more false alarms. The comparison is in [Accuracy](docs/ACCURACY.md#model-comparison).
+</details>
+
+<details>
+<summary><strong>What about Vue, Svelte or the backend?</strong></summary>
+
+Not yet. Mangbo starts with TypeScript, React and Next.js. What comes next is in the [roadmap](docs/PLAN.md) (Korean).
+</details>
 
 ## Contributing
 
