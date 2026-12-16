@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { review } from "../src/review.ts";
+import { BUILTIN_RULES } from "../../detectors/src/index.ts";
 
 const dirs: string[] = [];
 after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -67,5 +68,43 @@ describe("review: 프로젝트마다 자기 tsconfig로", () => {
       { "src/draws.ts": DRAW_AFTER },
     );
     assert.deepEqual(await breaksIn(dir), ["src/page.ts ← src/draws.ts"]);
+  });
+});
+
+describe("review: 경보 끄기 주석", () => {
+  const ACTION = (comment: string) => `import { redirect } from "next/navigation";
+export async function save() {
+  try {
+    await fetch("/api/save");
+    redirect("/done");${comment}
+  } catch {
+    return { error: "failed" };
+  }
+}
+`;
+  const rules = BUILTIN_RULES.filter((rule) => rule.id === "swallowed-navigation");
+
+  it("주석이 없으면 경보, mangbo-ignore를 달면 그 경보만 빠진다", async () => {
+    const plain = repo({ "app/actions.ts": "export {};\n" }, { "app/actions.ts": ACTION("") });
+    const before = await review({ cwd: plain, base: "main", model: "unused", language: "en", rules });
+    assert.equal(before.alarms.length, 1);
+
+    const ignored = repo({ "app/actions.ts": "export {};\n" }, { "app/actions.ts": ACTION(" // mangbo-ignore swallowed-navigation -- the catch shows the error") });
+    const after = await review({ cwd: ignored, base: "main", model: "unused", language: "en", rules });
+    assert.equal(after.alarms.length, 0);
+    assert.equal(after.siteCount, 0);
+  });
+
+  it("흐름 점검: 깨진 곳에 mangbo-ignore burrow-map", async () => {
+    const page = 'import { latest } from "@/draws";\nexport const title = `${latest.round}`; // mangbo-ignore burrow-map\n';
+    const dir = repo(
+      {
+        "tsconfig.json": JSON.stringify({ compilerOptions: APP_OPTIONS }),
+        "src/draws.ts": DRAW_BEFORE,
+        "src/page.ts": page,
+      },
+      { "src/draws.ts": DRAW_AFTER },
+    );
+    assert.deepEqual(await breaksIn(dir), []);
   });
 });
