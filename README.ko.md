@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/mangbo.jpg" alt="망보: 야간투시경 헬멧을 쓰고 쌍안경을 든 미어캣 보초" width="260" />
+  <img src="assets/mangbo-logo.png" alt="망보: 야간투시경 헬멧과 전술 조끼 차림으로 쌍안경을 든 미어캣 보초" width="260" />
 </p>
 
 <h1 align="center">망보 Mangbo</h1>
@@ -133,6 +133,22 @@ jobs:
 ```
 
 PR마다 코멘트 하나가 달리고, 커밋을 올릴 때마다 그 코멘트가 갱신됩니다. 체크는 크리티컬 경보가 있을 때만 실패합니다.
+코멘트 맨 위의 망보 표정만 봐도 결과를 알 수 있습니다.
+
+<table>
+  <tr>
+    <td align="center"><img src="assets/states/alert.png" alt="경보를 외치는 망보" width="140" /></td>
+    <td align="center"><img src="assets/states/warning.png" alt="쌍안경으로 살피는 망보" width="140" /></td>
+    <td align="center"><img src="assets/states/safe.png" alt="엄지를 든 망보" width="140" /></td>
+  </tr>
+  <tr>
+    <td align="center">🚨 <strong>경보</strong><br /><sub>크리티컬 경보, 체크 실패</sub></td>
+    <td align="center">📝 <strong>미세경고</strong><br /><sub>경미한 경보만, 막지 않음</sub></td>
+    <td align="center">🌙 <strong>안전</strong><br /><sub>경보 없음</sub></td>
+  </tr>
+</table>
+
+사진 없이 담백한 보고를 원하면 설정 파일에 `"persona": false`를 넣으세요.
 
 ## 얼마나 정확한가
 

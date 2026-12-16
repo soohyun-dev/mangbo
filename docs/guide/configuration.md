@@ -55,6 +55,8 @@ Checked 4 files, 87 changed lines.
 1 critical.
 ```
 
+In PR comments (`mangbo pr --post`), `persona` also puts Mangbo's face for the result at the top: sounding the alarm for a critical alarm, looking through binoculars when only minor ones were found, a thumbs up when all is quiet. With `false` the comment is text only.
+
 The quiet-patrol streak (`12 quiet patrols in a row`) counts only pre-push patrols and is shown when `persona` is `true`. Pushing the same commit again counts once, and a critical alarm resets it to zero. It is stored in `.git/mangbo/streak.json`, so it is never committed.
 
 ## `model`
