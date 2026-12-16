@@ -65,6 +65,7 @@ mangbo review --base=origin/develop
 | `--keep-model` | | Keep the model in memory after the patrol. Faster for back-to-back runs |
 | `--no-cache` | | Ask the model again even for a spot it has already judged (see below) |
 | `--no-model` | | Patrol without a model: structure-based checks and the Burrow Map only (see below) |
+| `--server` | local Ollama | Model server address; `…/v1` means OpenAI-compatible. See [Configuration › server](configuration.md#server) |
 
 What gets patrolled:
 

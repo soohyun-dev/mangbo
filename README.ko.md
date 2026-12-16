@@ -209,7 +209,7 @@ mangbo pr 42        # GitHub PR #42 순찰 (--post: PR 코멘트로 게시)
 <details>
 <summary><strong>다른 모델을 써도 되나요?</strong></summary>
 
-네, Ollama 모델이면 됩니다. `--model=<이름>`이나 설정 파일의 `"model"`로 바꿉니다. 큰 모델은 조금 더 잡지만 오탐도 늘어납니다. 비교는 [정확도](docs/ko/ACCURACY.md#모델-비교)에 있습니다.
+네, Ollama 모델이면 됩니다. `--model=<이름>`이나 설정 파일의 `"model"`로 바꿉니다. LM Studio, llama.cpp 서버, vLLM도 됩니다. [`server`](docs/ko/guide/configuration.md#server)를 그 서버의 OpenAI 호환 `/v1` 주소로 두세요. 큰 모델은 조금 더 잡지만 오탐도 늘어납니다. 비교는 [정확도](docs/ko/ACCURACY.md#모델-비교)에 있습니다.
 </details>
 
 <details>

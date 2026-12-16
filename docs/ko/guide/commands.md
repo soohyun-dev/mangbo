@@ -64,6 +64,7 @@ mangbo review --base=origin/develop
 | `--keep-model` | | 순찰이 끝나도 모델을 메모리에 남겨 둡니다. 연달아 돌릴 때 빠릅니다 |
 | `--no-cache` | | 이미 판정한 지점도 모델에 다시 묻습니다 (아래 참고) |
 | `--no-model` | | 모델 없이 순찰합니다: 구조로 확정하는 점검과 흐름 점검만 (아래 참고) |
+| `--server` | 이 머신의 Ollama | 모델 서버 주소. `…/v1`이면 OpenAI 호환. [설정 › server](configuration.md#server) 참고 |
 
 순찰 범위:
 

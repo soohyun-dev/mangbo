@@ -273,6 +273,7 @@ describe("설정과 연속 기록", () => {
     assert.deepEqual(readConfig(dir), {
       persona: false,
       model: "qwen3:14b",
+      server: undefined,
       base: undefined,
       plugins: ["./rules.mjs"],
       disabledRules: ["html-injection"],

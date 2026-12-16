@@ -9,6 +9,8 @@ export interface MangboConfig {
   persona: boolean;
   /** 기본 모델 */
   model?: string;
+  /** 모델 서버 주소. `/v1`로 끝나면 OpenAI 호환 서버(LM Studio, llama.cpp, vLLM), 아니면 Ollama */
+  server?: string;
   /** 비교 기준 브랜치 */
   base?: string;
   /** 불러올 규칙 플러그인: 저장소 기준 경로("./mangbo/rules.js") 또는 설치된 패키지 이름 */
@@ -48,6 +50,7 @@ export function readConfig(repoRoot: string): MangboConfig {
   return {
     persona: raw.persona ?? DEFAULT_CONFIG.persona,
     model: typeof raw.model === "string" ? raw.model : undefined,
+    server: typeof raw.server === "string" ? raw.server : undefined,
     base: typeof raw.base === "string" ? raw.base : undefined,
     plugins: stringList(raw.plugins),
     disabledRules: stringList(raw.disabledRules),

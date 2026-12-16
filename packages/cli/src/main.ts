@@ -9,7 +9,7 @@
  * 크리티컬 경보가 있으면 종료 코드 1 (push 전 훅에서 막는다). 경미한 경보는 보여 주기만 한다.
  */
 import { fileURLToPath } from "node:url";
-import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
+import { installedModels, ModelUnavailableError, setModelServer, unloadModel } from "../../runtime/src/ollama.ts";
 import type { Language, Rule } from "../../detectors/src/index.ts";
 import { changedLinesSince, repositoryRoot } from "./diff.ts";
 import { diskCache, type VerdictCache } from "../../core/src/verdictCache.ts";
@@ -251,6 +251,8 @@ async function main(): Promise<number> {
   const relaunched = relaunchWithLargerHeap();
   if (relaunched !== undefined) return relaunched;
   const [command, ...args] = process.argv.slice(2);
+  // 모델 서버: --server → 설정의 server → MANGBO_SERVER → OLLAMA_HOST → 이 머신의 Ollama
+  setModelServer(flag(args, "server") ?? configHere()?.server);
   if (command === "review") return runReview(args);
   if (command === "--version" || command === "-v") {
     console.log(VERSION ?? "source");

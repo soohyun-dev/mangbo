@@ -20,7 +20,8 @@
 |---|---|---|---|
 | [`language`](#language) | `"ko"` \| `"en"` | 시스템 언어 | 보고 언어 |
 | [`persona`](#persona) | boolean | `true` | 망보 말투로 보고할지 |
-| [`model`](#model) | string | `qwen3.5:9b` | Ollama 모델 이름 |
+| [`model`](#model) | string | `qwen3.5:9b` | 모델 서버의 모델 이름 |
+| [`server`](#server) | string | 이 머신의 Ollama | 모델 서버: Ollama, 또는 OpenAI 호환 서버(`…/v1`) |
 | [`base`](#base) | string | `main` | `mangbo review`의 비교 기준 |
 | [`plugins`](#plugins) | string[] | `[]` | 불러올 규칙 플러그인 |
 | [`disabledRules`](#disabledrules) | string[] | `[]` | 끌 기본 규칙 id |
@@ -71,6 +72,20 @@ PR 코멘트(`mangbo pr --post`)에서는 결과에 맞는 망보 그림도 맨 
 | qwen3:14b | 약 10GB | 5.7 | 100% |
 
 <sub>규칙 탐지기 없이 모델만으로 판정한 M0 케이스 기준. 탐지기를 켠 실제 동작에서는 오탐이 더 적습니다.</sub>
+
+## `server`
+
+모델이 도는 곳입니다. 기본은 이 머신의 Ollama입니다(Ollama와 같은 `OLLAMA_HOST`를 따릅니다).
+
+```json
+{ "server": "http://localhost:1234/v1" }
+```
+
+- **`/v1`로 끝나는 주소는 OpenAI 호환 서버**로 봅니다: LM Studio, llama.cpp 서버, vLLM, Ollama의 `/v1`. `/chat/completions`에 JSON 스키마로 묻고, 추론(thinking)은 끄도록 요청합니다. 서버에 키가 필요하면 `MANGBO_API_KEY`를 Bearer 토큰으로 보냅니다.
+- 그 밖의 주소는 Ollama입니다(`http://gpu-box:11434`).
+- 명령줄 `--server=<주소>`나 `MANGBO_SERVER`로도 정합니다. 순서: `--server`, 이 설정, `MANGBO_SERVER`, `OLLAMA_HOST`.
+- `model`은 그 서버가 쓰는 이름입니다(`/v1/models`에 나옵니다).
+- 망보는 코드를 이 서버로 보냅니다. 코드가 밖으로 나가지 않으려면 내 머신이나 내 네트워크 안의 서버를 쓰세요.
 
 ## `base`
 
