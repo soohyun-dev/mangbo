@@ -71,7 +71,7 @@ error: failed to push some refs
 
 - **🔒 Local only.** Runs on a local LLM through [Ollama](https://ollama.com). Your code never leaves your machine, and there is no API bill.
 - **🎯 Few false alarms, by design.** Suspicious spots are picked deterministically. When the code structure settles the question, the model is never asked. When it is asked, it gets one narrow question three times, and Mangbo only raises an alarm if all three answers agree.
-- **🕳️ Burrow Map.** Finds what your change breaks *outside the diff*: types, page links, event and Context pairs, the Next.js server/client boundary, route params, and flows you declare.
+- **🕳️ Burrow Map.** Finds what your change breaks *outside the diff*: types, page links, event and Context pairs, the Next.js server/client boundary, route params, middleware matcher coverage, and flows you declare.
 - **📝 Critical vs. minor.** Critical alarms block the push. Minor ones are shown, folded away, and never block.
 - **🤖 Pull request comments.** `mangbo pr 42 --post` posts the report on the PR and updates it on every new push.
 - **🧩 Rule plugins.** Turn the bug your team keeps reintroducing into a rule.

@@ -29,9 +29,9 @@ export interface RouteLinkInput {
   read: (file: string) => string | undefined;
 }
 
-type Segment = { kind: "static"; text: string } | { kind: "dynamic" } | { kind: "catchAll"; optional: boolean };
+export type Segment = { kind: "static"; text: string } | { kind: "dynamic" } | { kind: "catchAll"; optional: boolean };
 
-interface Route {
+export interface Route {
   segments: Segment[];
   file: string;
 }
@@ -39,7 +39,7 @@ interface Route {
 /** 링크 경로의 한 칸: 글자 그대로, 또는 변수(무엇이든 될 수 있음) */
 type LinkSegment = { kind: "literal"; text: string } | { kind: "wildcard" };
 
-const NEXT_CONFIG = /(^|\/)next\.config\.(js|mjs|cjs|ts|mts)$/;
+export const NEXT_CONFIG = /(^|\/)next\.config\.(js|mjs|cjs|ts|mts)$/;
 const PAGE_EXTENSIONS = "(tsx|ts|jsx|js|mdx|md)";
 const APP_ENTRY = new RegExp(`^(page|route)\\.${PAGE_EXTENSIONS}$`);
 const PAGES_ENTRY = new RegExp(`\\.${PAGE_EXTENSIONS}$`);
@@ -147,6 +147,17 @@ function routesOf(files: string[], appRoot: string, configText: string, configFi
     ...pagesRoutes(files, at("src/pages")),
     ...publicRoutes(files, at("public")),
     ...configRoutes(configText, configFile),
+  ];
+}
+
+/** 앱 하나의 페이지·API 라우트 (public 파일과 next.config 주소는 빼고) */
+export function pageRoutes(files: string[], appRoot: string): Route[] {
+  const at = (dir: string) => (appRoot ? `${appRoot}/${dir}` : dir);
+  return [
+    ...appRoutes(files, at("app")),
+    ...appRoutes(files, at("src/app")),
+    ...pagesRoutes(files, at("pages")),
+    ...pagesRoutes(files, at("src/pages")),
   ];
 }
 

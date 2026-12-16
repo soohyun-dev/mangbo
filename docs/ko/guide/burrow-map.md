@@ -156,6 +156,22 @@ const { id } = await params;   // 🐍 항상 undefined
 
 ---
 
+## middleware matcher
+
+**원래 middleware를 거치던 라우트가 이제 거치지 않습니다** (Next.js). `middleware.ts`(또는 `proxy.ts`)의 `config.matcher`를 좁히면, middleware가 지키던 페이지가 아무 오류 없이 그냥 열립니다.
+
+```ts
+// 전: matcher: ['/((?!api|_next/static|_next/image).*)']
+export const config = { matcher: ['/', '/:id', '/api/:path*', '/login'] };
+// ⚠️ /chat/[id]가 이제 middleware를 거치지 않는다
+```
+
+- 변경 전후의 matcher를 Next.js와 같은 방식(path-to-regexp: `:id`, `:path*`, `(정규식)`)으로 읽고, 변경 전에도 있던 페이지·라우트 핸들러를 모두 대 봅니다.
+- 문자열이 아닌 matcher(`has`·`missing`이 있는 객체, 변수)는 건너뜁니다. 이번에 생기거나 사라진 middleware도 건너뜁니다.
+- **경보가 아니라 안내라서 push를 막지 않습니다.** 앱 13개의 실제 matcher 변경 49건에서 10번 알렸는데, 진짜 빈틈은 1건(ai-chatbot이 `/chat/[id]`를 빠뜨렸다가 나중에 다시 넣음)이고 대부분은 일부러 뺀 것(공개 페이지, cron)이었습니다. 읽어 보고 의도한 것이면 넘어가면 됩니다.
+
+---
+
 ## 적어 둔 흐름
 
 코드만 보고는 알 수 없는 "이건 꼭 이어져 있어야 한다"를 직접 적어 둘 수 있습니다. `.mangbo/config.json`:

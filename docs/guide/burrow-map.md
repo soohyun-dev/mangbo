@@ -156,6 +156,22 @@ const { id } = await params;   // 🐍 always undefined
 
 ---
 
+## Middleware matcher
+
+**A route that went through middleware no longer does** (Next.js). Narrow `config.matcher` in `middleware.ts` (or `proxy.ts`), and a page that middleware used to guard opens without the guard. Nothing errors.
+
+```ts
+// before: matcher: ['/((?!api|_next/static|_next/image).*)']
+export const config = { matcher: ['/', '/:id', '/api/:path*', '/login'] };
+// ⚠️ /chat/[id] no longer goes through middleware
+```
+
+- Reads the matcher before and after the change the way Next.js does (path-to-regexp: `:id`, `:path*`, `(regex)`), then tries every page and route handler that existed before the change.
+- A matcher that isn't plain strings (objects with `has`/`missing`, variables) is skipped, and so is a middleware added or removed in this change.
+- **This is a notice, not an alarm: it never blocks.** On 49 real matcher changes in 13 apps it spoke up 10 times. One was a real gap (ai-chatbot dropped `/chat/[id]` and added it back later); most were deliberate (public pages, cron endpoints). Read it, and move on if it is what you meant.
+
+---
+
 ## Declared flows
 
 Some connections can't be inferred from code alone: "this must always lead to that." You can write them down in `.mangbo/config.json`:

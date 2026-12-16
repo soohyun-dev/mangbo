@@ -8,6 +8,7 @@ import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
 import { findBoundaryBreaks } from "../../detectors/src/burrow/boundaryBreaks.ts";
 import { findParamBreaks } from "../../detectors/src/burrow/paramBreaks.ts";
+import { findMatcherBreaks } from "../../detectors/src/burrow/middlewareMatcher.ts";
 import { buildSnapshots, checkTypeBreaks } from "../../detectors/src/burrow/typeBreaks.ts";
 import {
   type ConfigCache,
@@ -200,6 +201,30 @@ function routeBreaks(root: string, base: string, changed: string[], language: La
   );
 }
 
+const MIDDLEWARE_FILE = /(^|\/)(src\/)?(middleware|proxy)\.(ts|js|mjs|mts)$/;
+
+/**
+ * 흐름 점검 ③: middleware matcher가 바뀌어 원래 middleware를 거치던 라우트가 빠졌다.
+ * 일부러 빼는 변경(공개 페이지, cron)이 많아 push를 막지 않고 안내로만 보여 준다.
+ */
+function matcherNotices(root: string, base: string, changed: string[], language: Language): string[] {
+  if (!changed.some((file) => MIDDLEWARE_FILE.test(file))) return [];
+  return findMatcherBreaks({
+    baseFiles: filesAtBase(base, root),
+    headFiles: filesNow(root),
+    readBase: (file) => fileAtBase(base, file, root),
+    readHead: diskReader(root),
+  }).map((found) =>
+    inLanguage(
+      {
+        en: `\`${found.file}:${found.line}\`: these routes no longer go through middleware after the matcher change: ${found.routes.join(", ")}. If middleware guards them (auth, redirects), check that this is intended.`,
+        ko: `\`${found.file}:${found.line}\`: matcher가 바뀌어 이 라우트들이 이제 middleware를 거치지 않는다: ${found.routes.join(", ")}. middleware가 인증·리디렉션을 맡고 있다면 의도한 것인지 확인하자.`,
+      },
+      language,
+    ),
+  );
+}
+
 /** 흐름 점검: 이번 변경이 다른 곳에서 끊어 놓은 연결 */
 interface BurrowFindings {
   breaks: BurrowBreak[];
@@ -243,6 +268,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     projects.release(config);
   }
   if (changedFiles.length > 0) burrow.breaks.push(...routeBreaks(root, options.base, changedFiles, language));
+  burrow.notices.push(...matcherNotices(root, options.base, changedFiles, language));
   const burrowBreaks = burrow.breaks.filter((item) => !breakIgnored(root, item));
 
   const changedLineCount = files.reduce(
