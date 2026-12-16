@@ -163,7 +163,7 @@ async function runPullRequest(args: string[]): Promise<number> {
     const prConfig = readConfig(checkout.dir);
     const rules = await rulesFor(checkout.dir, prConfig, language);
     const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, language });
-    const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), language);
+    const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), { language, persona: config.persona });
     if (!args.includes("--post")) {
       console.log(body);
       return 0;

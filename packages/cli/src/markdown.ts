@@ -17,6 +17,21 @@ export const COMMENT_MARKER = "<!-- mangbo-review -->";
 
 const SHOWN_BREAK_LOCATIONS = 5;
 
+/** 순찰 결과의 단계: 크리티컬이 있으면 경보, 경미만 있으면 미세경고, 아무것도 없으면 안전 */
+export type PatrolState = "alert" | "warning" | "safe";
+
+/** 단계별 망보 그림. 저장소의 이미지를 쓰므로 어느 저장소의 PR 코멘트에서도 보인다 */
+const STATE_IMAGE_BASE = "https://raw.githubusercontent.com/soohyun-dev/mangbo/main/assets/states";
+
+export function patrolState(criticalCount: number, minorCount: number): PatrolState {
+  if (criticalCount > 0) return "alert";
+  return minorCount > 0 ? "warning" : "safe";
+}
+
+function stateImage(state: PatrolState, alt: string): string {
+  return `<img src="${STATE_IMAGE_BASE}/${state}.png" alt="${alt}" width="110" align="right" />`;
+}
+
 /** 코드 위치 링크를 만든다. 저장소 주소를 모르면 위치만 쓴다. */
 export type LocationLink = (file: string, line: number) => string;
 
@@ -56,15 +71,24 @@ function breakBlock(cause: string, breaks: BurrowBreak[], link: LocationLink, la
  * PR 코멘트용 보초 일지. 터미널 보고와 같은 순서(흐름 점검 → 경보 → 경미 → 마무리)를 마크다운으로.
  * 경미한 경보는 접어 둔다.
  */
-export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plainLocation, language: Language = "ko"): string {
+export interface MarkdownOptions {
+  language?: Language;
+  /** 단계에 맞는 망보 그림을 붙인다 (설정의 persona) */
+  persona?: boolean;
+}
+
+export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plainLocation, options: MarkdownOptions = {}): string {
+  const language = options.language ?? "ko";
   const text = messages(language);
   const critical = criticalAlarms(summary);
   const minor = minorAlarms(summary);
   const breakGroups = groupBreaksByCause(summary.burrowBreaks);
   const criticalCount = critical.length + breakGroups.size;
 
+  const state = patrolState(criticalCount, minor.length);
   const sections = [
     COMMENT_MARKER,
+    ...(options.persona === false ? [] : [stateImage(state, text.stateAlt[state])]),
     text.markdownTitle,
     text.patrol(summary.fileCount, summary.changedLineCount),
     ...(summary.notices ?? []).map((notice) => `> ⚠️ ${notice}`),

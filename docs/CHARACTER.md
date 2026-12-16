@@ -51,4 +51,6 @@
 
 ## 원본 파일
 
-- `assets/mangbo.jpg` (1024×1024) — 대표 메인 이미지
+- `assets/mangbo.jpg` (1024×1024) — 첫 대표 이미지
+- `assets/mangbo-logo.png` (520×520, 투명 배경) — README 대표 이미지
+- `assets/states/alert.png` · `warning.png` · `safe.png` (320×320, 투명 배경) — PR 코멘트의 단계별 망보: 경보를 외치는 망보, 쌍안경으로 살피는 망보, 엄지를 든 망보

@@ -207,6 +207,19 @@ describe("PR 코멘트", () => {
     assert.match(body, /경보 1건/);
   });
 
+  it("결과 단계에 맞는 망보 그림을 붙인다: 크리티컬은 경보, 경미만 있으면 미세경고, 없으면 안전", () => {
+    const image = (body: string) => /assets\/states\/(\w+)\.png/.exec(body)?.[1];
+    assert.equal(image(formatMarkdown(summary([alarm("critical", "a.ts"), alarm("minor", "b.ts")]))), "alert");
+    assert.equal(image(formatMarkdown(summary([alarm("minor", "b.ts")]))), "warning");
+    assert.equal(image(formatMarkdown(summary([]))), "safe");
+    const breaks = [{ file: "src/page.ts", line: 1, message: "x", cause: "src/types.ts" }];
+    assert.equal(image(formatMarkdown(summary([], breaks))), "alert");
+  });
+
+  it("persona를 끄면 그림 없이 글만", () => {
+    assert.doesNotMatch(formatMarkdown(summary([]), undefined, { persona: false }), /<img/);
+  });
+
   it("흐름 점검 경보는 원인 파일별로 묶는다", () => {
     const breaks = [1, 2].map((line) => ({ file: "src/page.ts", line, message: "Property 'bonus' does not exist.", cause: "src/types.ts" }));
     const body = formatMarkdown(summary([], breaks));
@@ -312,7 +325,7 @@ describe("영어 보고", () => {
   });
 
   it("PR 코멘트와 담백한 보고도 영어로", () => {
-    assert.doesNotMatch(formatMarkdown(summary, undefined, "en"), /[가-힣]/);
+    assert.doesNotMatch(formatMarkdown(summary, undefined, { language: "en" }), /[가-힣]/);
     assert.doesNotMatch(formatReport(summary, { persona: false, language: "en" }), /[가-힣]/);
   });
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/mangbo.jpg" alt="Mangbo: a meerkat sentry wearing a night-vision helmet and holding binoculars" width="260" />
+  <img src="assets/mangbo-logo.png" alt="Mangbo: a meerkat sentry in a night-vision helmet and tactical vest, holding binoculars" width="260" />
 </p>
 
 <h1 align="center">Mangbo</h1>
@@ -133,6 +133,22 @@ jobs:
 ```
 
 Each PR gets one comment, updated on every push. The check fails only on a critical alarm.
+Mangbo's face at the top of the comment tells you the result at a glance:
+
+<table>
+  <tr>
+    <td align="center"><img src="assets/states/alert.png" alt="Mangbo sounding the alarm" width="140" /></td>
+    <td align="center"><img src="assets/states/warning.png" alt="Mangbo looking closer through binoculars" width="140" /></td>
+    <td align="center"><img src="assets/states/safe.png" alt="Mangbo giving a thumbs up" width="140" /></td>
+  </tr>
+  <tr>
+    <td align="center">🚨 <strong>Alarm</strong><br /><sub>a critical alarm; the check fails</sub></td>
+    <td align="center">📝 <strong>Minor</strong><br /><sub>only minor alarms; shown, not blocking</sub></td>
+    <td align="center">🌙 <strong>All quiet</strong><br /><sub>nothing found</sub></td>
+  </tr>
+</table>
+
+Set `"persona": false` in the config file for a plain report without the pictures.
 
 ## How accurate is it?
 
