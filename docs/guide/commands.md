@@ -98,7 +98,7 @@ mangbo pr 42 --post    # post it as a PR comment
 
 | Option | Description |
 |---|---|
-| `--post` | Post the report as a PR comment. Running it again updates Mangbo's existing comment instead of adding a new one. Critical alarms are also put on the changed lines as review comments |
+| `--post` | Post the report as a PR comment. Running it again updates Mangbo's existing comment instead of adding a new one. Critical alarms are also put on the changed lines as review comments. After a new push, the report says how many blocking issues were fixed or added since the last patrol, and the line comments of fixed alarms are answered and resolved (not when patrolling without a model) |
 | `--model` | Model to use |
 | `--no-cache` | Ask the model again even for a spot it has already judged |
 | `--no-model` | Patrol without a model |

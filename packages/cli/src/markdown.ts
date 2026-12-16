@@ -12,6 +12,7 @@ import {
 import type { Language } from "../../detectors/src/index.ts";
 import type { GeneralReview, ReviewComment } from "../../core/src/generalReview.ts";
 import { messages } from "./messages.ts";
+import { type PatrolChange, type PatrolRecord, stateComment } from "./followUp.ts";
 
 /** 망보가 남긴 코멘트를 알아보는 표시: 다시 돌리면 새 코멘트 대신 이 코멘트를 갱신한다 */
 export const COMMENT_MARKER = "<!-- mangbo-review -->";
@@ -115,6 +116,10 @@ export interface MarkdownOptions {
   language?: Language;
   /** 단계에 맞는 망보 그림을 붙인다 (설정의 persona) */
   persona?: boolean;
+  /** 지난 순찰과 견준 결과 (다시 push했을 때) */
+  change?: PatrolChange;
+  /** 다음 순찰이 견줄 수 있게 코멘트에 숨겨 둘 이번 순찰 */
+  state?: PatrolRecord;
 }
 
 export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plainLocation, options: MarkdownOptions = {}): string {
@@ -131,6 +136,7 @@ export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plai
     ...(options.persona === false ? [] : [stateImage(state, text.stateAlt[state])]),
     text.markdownTitle,
     text.patrol(summary.fileCount, summary.changedLineCount),
+    ...(options.change ? [`> ${text.sinceLastPatrol(options.change.since.slice(0, 7), options.change.resolved, options.change.added)}`] : []),
     ...(summary.review ? [reviewSummaryBlock(summary.review, language)].filter((block): block is string => !!block) : []),
     ...(summary.notices ?? []).map((notice) => `> ⚠️ ${notice}`),
     ...[...breakGroups].map(([cause, breaks]) => breakBlock(cause, breaks, link, language)),
@@ -144,5 +150,6 @@ export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plai
   }
   if (summary.review) sections.push(reviewCommentsBlock(summary.review, link, language));
   sections.push(criticalCount > 0 ? text.alarmTotal(criticalCount) : text.allQuiet);
+  if (options.state) sections.push(stateComment(options.state));
   return sections.join("\n\n");
 }

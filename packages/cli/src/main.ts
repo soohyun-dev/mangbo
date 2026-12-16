@@ -20,9 +20,10 @@ import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { installWorkflow, RUNNER_LABEL, WORKFLOW_PATH } from "./workflow.ts";
 import { relaunchWithLargerHeap } from "./heap.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
-import { inlineComments, postInlineComments } from "./inline.ts";
+import { inlineComments, postInlineComments, resolveFixedThreads } from "./inline.ts";
+import { blockingKeys, comparePatrols, readState } from "./followUp.ts";
 import { activeRules, loadPluginRules, PluginError } from "./plugins.ts";
-import { checkoutPullRequest, postReport, pullRequestInfo } from "./pullRequest.ts";
+import { checkoutPullRequest, postReport, previousReport, pullRequestInfo, sourceLines } from "./pullRequest.ts";
 import { blocksPush, formatReport } from "./report.ts";
 import { review } from "./review.ts";
 import { recordPatrol } from "./streak.ts";
@@ -231,7 +232,14 @@ async function runPullRequest(args: string[]): Promise<number> {
     const rules = await rulesFor(checkout.dir, prConfig, language);
     const offline = await patrolsOffline(args, model, text, config.review.model);
     const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, ignore: prConfig.ignore, language, cache: verdictCache(args), offline, generalReview: generalReviewFor(args, config.review.pr, config.review, text) });
-    const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), { language, persona: config.persona });
+    const lineText = sourceLines(checkout.dir);
+    const previous = args.includes("--post") ? previousReport(pr, repoRoot) : undefined;
+    const previousState = previous ? readState(previous.body) : undefined;
+    const keys = blockingKeys(summary, lineText);
+    // 모델 없이 순찰하면 모델이 판정하는 경보가 빠진다: 고쳐진 것으로 세지 않고 지난 상태를 그대로 넘긴다
+    const state = offline ? previousState : { head: pr.headCommit, keys };
+    const change = offline || !state ? undefined : comparePatrols(previousState, state);
+    const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), { language, persona: config.persona, change, state });
     // 크리티컬 경보가 있으면 1: CI에서 PR 체크가 실패한다 (push 전 훅과 같은 기준)
     const exitCode = blocksPush(summary) ? 1 : 0;
     if (!args.includes("--post")) {
@@ -240,7 +248,7 @@ async function runPullRequest(args: string[]): Promise<number> {
     }
     let result: "created" | "updated";
     try {
-      result = postReport(pr, body, repoRoot);
+      result = postReport(pr, body, repoRoot, previous);
     } catch (error) {
       // 포크 PR의 읽기 전용 토큰 등: 보고는 로그에 남기고, 체크 결과는 경보대로 둔다
       console.log(body);
@@ -250,8 +258,10 @@ async function runPullRequest(args: string[]): Promise<number> {
     console.log(text.posted(number, result === "created"));
     // 줄 코멘트는 덤이다: 권한이 없는 토큰(포크 PR 등)이라 실패해도 보고 코멘트는 이미 남았다
     try {
-      const inline = postInlineComments(pr, inlineComments(summary, changedLinesSince(checkout.base, checkout.dir), language), language, repoRoot);
+      const inline = postInlineComments(pr, inlineComments(summary, changedLinesSince(checkout.base, checkout.dir), language, lineText), language, repoRoot);
       if (inline > 0) console.log(text.inlinePosted(inline));
+      const closed = offline ? 0 : resolveFixedThreads(pr, keys, language, repoRoot);
+      if (closed > 0) console.log(text.threadsResolved(closed));
     } catch (error) {
       console.error(text.inlineFailed(error instanceof Error ? error.message.split("\n")[0] : String(error)));
     }
