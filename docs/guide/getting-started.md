@@ -73,7 +73,7 @@ When nothing is wrong, the report is short:
 | Mark | Meaning | Push |
 |---|---|---|
 | 🦅 🐍 🦂 alarm | Critical. This will actually break in production | blocked |
-| 📝 minor | A failure that only loses user feedback (e.g. a failed clipboard copy) | allowed |
+| 📝 minor | Worth knowing but not urgent (e.g. a failed clipboard copy, a call that tells the user and rethrows) | allowed |
 | 📡 | Could not reach Ollama, so the patrol was skipped | allowed |
 
 Every alarm says how it was decided. `structural` means the code structure alone settled it. `3/3 votes` means the model was asked three times and answered the same way every time.
