@@ -58,6 +58,46 @@ describe("reject 경로 찾기", () => {
     assert.equal(hasPath(code), false);
   });
 
+  it("콜백을 받아 부르는 래퍼는 이 호출에서 넘긴 콜백 본문을 따라간다 (life planner runBusy)", () => {
+    const wrapper = `
+      async function runBusy(key: string, work: () => Promise<void>) {
+        try { await work(); } finally { console.log(key); }
+      }
+      async function save(): Promise<{ ok: boolean }> {
+        try { await fetch("/save"); return { ok: true }; } catch { return { ok: false }; }
+      }`;
+    // 넘긴 콜백이 실패를 모두 결과로 바꾸면 경로가 없다
+    assert.equal(hasPath(wrapper + `
+      async function add() { await runBusy("add", async () => { const result = await save(); console.log(result.ok); }); }
+      function f() { void add(); }`), false);
+    // 넘긴 콜백이 try 밖에서 fetch하면 경로다
+    assert.equal(hasPath(wrapper + `
+      async function add() { await runBusy("add", async () => { await fetch("/raw"); }); }
+      function f() { void add(); }`), true);
+    // 넘긴 함수를 이름으로 넘겨도 따라간다
+    assert.equal(hasPath(wrapper + `
+      async function quiet() { await save(); }
+      function f() { void runBusy("q", quiet); }`), false);
+  });
+
+  it("넘겨받은 콜백을 다시 넘겨도 처음 넘긴 함수까지 따라간다", () => {
+    const code = `
+      async function inner(work: () => Promise<void>) { await work(); }
+      async function outer(job: () => Promise<void>) { await inner(job); }
+      function f() { void outer(async () => { await fetch("/x"); }); }
+      function g() { void outer(async () => { try { await fetch("/x"); } catch {} }); }`;
+    const { sourceFile, checker } = typedSnippet(code);
+    const safeLines = detectMissingRejectionPaths(sourceFile, checker).map((signal) => signal.line);
+    assert.deepEqual(safeLines, [5]);
+  });
+
+  it("구현이 보이지 않는 콜백을 넘겨받아 부르면 지금처럼 타입 계약을 따른다", () => {
+    const code = `
+      async function runBusy(work: () => Promise<void>) { await work(); }
+      function f(task: { run: () => Promise<void> }) { void runBusy(task.run); }`;
+    assert.equal(hasPath(code), true);
+  });
+
   it("정의를 모르는 호출(any)은 경로로 치지 않는다", () => {
     const code = `
       declare const api: any;

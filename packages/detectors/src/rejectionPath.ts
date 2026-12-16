@@ -32,6 +32,8 @@ export interface RejectionOrigin {
 class RejectionPathFinder {
   private readonly resolver: CalleeResolver;
   private readonly visiting = new Set<ts.Node>();
+  /** 지금 따라가는 호출에서 매개변수에 넘어온 인자: `runBusy("k", async () => …)`의 `work` → 화살표 함수 */
+  private readonly arguments = new Map<ts.Declaration, ts.Expression>();
   private readonly origins: RejectionOrigin[] = [];
 
   constructor(checker: ts.TypeChecker) {
@@ -121,11 +123,49 @@ class RejectionPathFinder {
 
     // 동적 import는 청크·데이터 로딩이 실패하면 reject한다
     if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return this.found("import()");
+    // 이 호출에서 넘겨받은 콜백을 부르는 곳: 타입 계약이 아니라 실제로 넘긴 함수를 따라간다
+    const passed = this.passedArgument(call.expression);
+    if (passed) return this.passedCallback(passed, depth);
     if (this.resolver.isExternalAsyncApi(call.expression)) {
       return this.found(normalizeCallee(call.expression), this.resolver.isLibraryDeclared(call.expression));
     }
     const fn = this.resolver.functionOf(call.expression);
-    if (fn) this.function(fn, depth + 1);
+    if (fn) this.withArguments(fn, call.arguments, () => this.function(fn, depth + 1));
+  }
+
+  /** 매개변수 이름으로 부른 함수에, 지금 따라가는 호출이 넘긴 인자 */
+  private passedArgument(callee: ts.Expression): ts.Expression | undefined {
+    const target = unwrap(callee);
+    if (!ts.isIdentifier(target)) return undefined;
+    const declaration = this.resolver.declarationOf(target);
+    return declaration && ts.isParameter(declaration) ? this.arguments.get(declaration) : undefined;
+  }
+
+  /** 넘겨받은 콜백: 구현이 보이면 그 본문을, 안 보이면 타입 계약대로(promise면 경로) */
+  private passedCallback(argument: ts.Expression, depth: number): void {
+    if (depth > MAX_DEPTH) return;
+    // 넘긴 쪽도 넘겨받은 콜백을 그대로 넘겼다: `run(k, work)` 안의 `work`
+    const outer = this.passedArgument(argument);
+    if (outer && outer !== argument) return this.passedCallback(outer, depth + 1);
+    const fn = this.resolver.functionOf(argument);
+    if (fn) return this.function(fn, depth + 1);
+    if (this.resolver.isExternalAsyncApi(argument)) this.found(normalizeCallee(argument), this.resolver.isLibraryDeclared(argument));
+  }
+
+  /** fn을 따라가는 동안 매개변수를 이 호출의 인자에 묶어 둔다 */
+  private withArguments(fn: FunctionLike, args: ts.NodeArray<ts.Expression>, visit: () => void): void {
+    const bound: ts.Declaration[] = [];
+    fn.parameters.forEach((parameter, index) => {
+      const argument = args[index];
+      if (!argument || parameter.dotDotDotToken || !ts.isIdentifier(parameter.name)) return;
+      this.arguments.set(parameter, argument);
+      bound.push(parameter);
+    });
+    try {
+      visit();
+    } finally {
+      for (const parameter of bound) this.arguments.delete(parameter);
+    }
   }
 
   private promiseStatic(name: string | undefined, argument: ts.Expression | undefined, depth: number): void {
