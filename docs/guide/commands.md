@@ -88,12 +88,13 @@ mangbo pr 42 --post    # post it as a PR comment
 
 | Option | Description |
 |---|---|
-| `--post` | Post the report as a PR comment. Running it again updates Mangbo's existing comment instead of adding a new one |
+| `--post` | Post the report as a PR comment. Running it again updates Mangbo's existing comment instead of adding a new one. Critical alarms are also put on the changed lines as review comments |
 | `--model` | Model to use |
 
 - The PR branch is checked out into a temporary folder (a git worktree), patrolled, then removed. Your working tree and branch are untouched.
 - The base is the PR's target branch. The config and rule plugins come from the PR branch.
 - Alarm locations in the comment link to the exact lines of the PR commit. Minor alarms are collapsed.
-- The patrol runs locally. The only thing sent to GitHub is the report comment, when you use `--post`.
+- With `--post`, each critical alarm whose spot includes a line this PR changed also gets a comment on that line, with how to silence it. Running again does not repeat a comment already on the same line. Burrow Map breaks are outside the diff, so they stay in the report comment.
+- The patrol runs locally. The only things sent to GitHub are the report and the line comments, when you use `--post`.
 
-**Exit code**: `0` after a patrol, `2` if Ollama is unreachable or the number is invalid.
+**Exit code**: `1` if there is a critical alarm (so a CI check fails), `0` otherwise, `2` if Ollama is unreachable or the number is invalid.
