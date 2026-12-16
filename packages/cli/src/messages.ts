@@ -115,8 +115,8 @@ const ko: Messages = {
 
   usage: (base, model) => `사용:
   mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review]
-  mangbo pr <번호> [--post] [--model=${model}] [--no-cache] [--no-model] [--review|--no-review]`,
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments]
+  mangbo pr <번호> [--post] [--model=${model}] [--server=<url>] [--no-cache] [--no-model] [--review|--no-review] [--comments]`,
   pluginFallback: (reason) => `⚠️  규칙 플러그인: ${reason}. 기본 규칙으로 순찰한다.`,
   modelUnreachable: (url) => `모델 서버(${url})에 연결할 수 없다`,
   patrolSkipped: "이번 순찰은 건너뛴다. (ollama serve 또는 Ollama 앱 실행)",
@@ -199,8 +199,8 @@ const en: Messages = {
 
   usage: (base, model) => `Usage:
   mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review]
-  mangbo pr <number> [--post] [--model=${model}] [--no-cache] [--no-model] [--review|--no-review]`,
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments]
+  mangbo pr <number> [--post] [--model=${model}] [--server=<url>] [--no-cache] [--no-model] [--review|--no-review] [--comments]`,
   pluginFallback: (reason) => `⚠️  Rule plugin: ${reason}. Patrolling with the built-in rules.`,
   modelUnreachable: (url) => `Cannot reach the model server at ${url}`,
   patrolSkipped: "Skipping this patrol. (Run `ollama serve` or open the Ollama app.)",
