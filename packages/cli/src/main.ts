@@ -193,8 +193,13 @@ async function runPullRequest(args: string[]): Promise<number> {
     }
     const result = postReport(pr, body, repoRoot);
     console.log(text.posted(number, result === "created"));
-    const inline = postInlineComments(pr, inlineComments(summary, changedLinesSince(checkout.base, checkout.dir), language), language, repoRoot);
-    if (inline > 0) console.log(text.inlinePosted(inline));
+    // 줄 코멘트는 덤이다: 권한이 없는 토큰(포크 PR 등)이라 실패해도 보고 코멘트는 이미 남았다
+    try {
+      const inline = postInlineComments(pr, inlineComments(summary, changedLinesSince(checkout.base, checkout.dir), language), language, repoRoot);
+      if (inline > 0) console.log(text.inlinePosted(inline));
+    } catch (error) {
+      console.error(text.inlineFailed(error instanceof Error ? error.message.split("\n")[0] : String(error)));
+    }
     return exitCode;
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;

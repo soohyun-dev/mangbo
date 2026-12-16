@@ -136,7 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 ```
 
-Each PR gets one comment, updated on every push. The check fails only on a critical alarm.
+Each PR gets one report comment, updated on every push, and critical alarms are also put right on the changed lines. The check fails only on a critical alarm.
 Mangbo's face at the top of the comment tells you the result at a glance:
 
 <table>

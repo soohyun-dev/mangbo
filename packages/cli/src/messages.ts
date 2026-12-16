@@ -51,6 +51,10 @@ export interface Messages {
   hookManual: (command: string) => string;
   modelNotReady: string;
   posted: (pr: number, created: boolean) => string;
+  inlinePosted: (count: number) => string;
+  inlineFailed: (reason: string) => string;
+  inlineReviewBody: (count: number) => string;
+  inlineSilence: (ruleId: string) => string;
 }
 
 const ko: Messages = {
@@ -109,6 +113,10 @@ const ko: Messages = {
   hookManual: (command) => `   그 훅에 직접 한 줄 추가: ${command}`,
   modelNotReady: "   모델이 준비되기 전에는 순찰을 건너뛰고 push는 막지 않는다.",
   posted: (pr, created) => `📮 PR #${pr}에 보초 일지를 ${created ? "남겼다" : "갱신했다"}.`,
+  inlinePosted: (count) => `📌 경보 ${count}건을 해당 줄에 달았다.`,
+  inlineFailed: (reason) => `📌 줄 코멘트는 달지 못했다 (${reason}). 보고 코멘트에는 모두 있다.`,
+  inlineReviewBody: (count) => `🚨 망보: 바뀐 줄에 크리티컬 경보 ${count}건. 자세한 보고는 PR 코멘트에 있다.`,
+  inlineSilence: (ruleId) => `틀린 경보면 이 줄에 \`// mangbo-ignore ${ruleId}\`를 달아 끌 수 있다.`,
 };
 
 const en: Messages = {
@@ -168,6 +176,10 @@ const en: Messages = {
   hookManual: (command) => `   Add this line to that hook yourself: ${command}`,
   modelNotReady: "   Until the model is ready, patrols are skipped and pushes are not blocked.",
   posted: (pr, created) => `📮 ${created ? "Posted" : "Updated"} the patrol report on PR #${pr}.`,
+  inlinePosted: (count) => `📌 Put ${count} ${count === 1 ? "alarm" : "alarms"} on the lines.`,
+  inlineFailed: (reason) => `📌 Could not put comments on the lines (${reason}). The report comment has everything.`,
+  inlineReviewBody: (count) => `🚨 Mangbo: ${count} critical ${count === 1 ? "alarm" : "alarms"} on changed lines. The full report is in the PR comment.`,
+  inlineSilence: (ruleId) => `If this alarm is wrong, add \`// mangbo-ignore ${ruleId}\` on this line to silence it.`,
 };
 
 const MESSAGES: Record<Language, Messages> = { ko, en };
