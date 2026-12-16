@@ -3,10 +3,11 @@
  * 실제 사용 형태(PR 단위 리뷰)에서 PR당 경보·오탐 부담을 잰다. M1 완료 기준: PR당 오탐 0.2 미만.
  *
  * 원본 레포는 건드리지 않는다: 임시 폴더에 로컬 복제본을 만들고 그 안에서 PR 머지 직전 커밋을 꺼낸다.
- * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json] [--only=<커밋,…>] [--burrow-only] [--rules=<규칙 id,…>]
+ * 사용: node packages/eval/pr-replay/run.ts <레포> <작업폴더> [--prs=20] [--branch=main] [--in-place] [--model=qwen3.5:9b] [--out=x.json] [--only=<커밋,…>] [--burrow-only] [--rules=<규칙 id,…>] [--commits]
  *
  * 머지 커밋으로 들어온 PR과 squash 머지된 PR(제목 끝이 "(#123)")을 모두 찾는다.
  * 공개 저장소는 대부분 squash 머지를 쓴다.
+ * --commits: PR 없이 기준 브랜치에 바로 올리는 개인 프로젝트용. 기준 브랜치의 커밋 하나하나를 PR 하나로 본다.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -40,13 +41,15 @@ const MERGED_PR_TITLE = /^Merge pull request #\d+/;
  * - 머지 커밋: 첫 부모가 머지 직전 기준 브랜치, 둘째 부모가 PR 브랜치 끝
  * - squash 머지: 부모가 머지 직전 기준 브랜치, 커밋 자체가 PR의 결과
  */
-function mergedPrs(repo: string, branch: string, count: number): MergedPr[] {
+function mergedPrs(repo: string, branch: string, count: number, eachCommit = false): MergedPr[] {
   const log = git(["log", "--first-parent", branch, `-n${count * 5}`, "--format=%H%x09%P%x09%s"], repo);
   const prs: MergedPr[] = [];
   for (const line of log.split("\n").filter(Boolean)) {
     const [commit, parents, title] = line.split("\t");
     const [base, head] = parents.split(" ");
-    if (head && MERGED_PR_TITLE.test(title)) prs.push({ title, base, head });
+    if (eachCommit) {
+      if (base && !head) prs.push({ title, base, head: commit });
+    } else if (head && MERGED_PR_TITLE.test(title)) prs.push({ title, base, head });
     else if (SQUASHED_PR_TITLE.test(title) && base) prs.push({ title, base, head: commit });
     if (prs.length === count) break;
   }
@@ -82,7 +85,7 @@ async function main(): Promise<void> {
   const model = flag("model") ?? DEFAULT_MODEL;
   // --only=abc1234,def5678: 그 머지 커밋의 PR만 (고친 뒤 경보가 났던 PR만 다시 잴 때)
   const only = flag("only")?.split(",").filter(Boolean);
-  const prs = mergedPrs(repo, flag("branch") ?? "main", Number(flag("prs") ?? DEFAULT_PR_COUNT)).filter(
+  const prs = mergedPrs(repo, flag("branch") ?? "main", Number(flag("prs") ?? DEFAULT_PR_COUNT), process.argv.includes("--commits")).filter(
     (pr) => !only || only.some((prefix) => pr.head.startsWith(prefix)),
   );
   // --in-place: 측정 전용으로 받아 둔 공개 저장소는 복제 없이 그 자리에서 돈다 (부분 복제본은 다시 복제할 수 없다)
