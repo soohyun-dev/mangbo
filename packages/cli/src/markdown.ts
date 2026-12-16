@@ -78,6 +78,5 @@ export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plai
     );
   }
   sections.push(criticalCount > 0 ? text.alarmTotal(criticalCount) : text.allQuiet);
-  sections.push(text.markdownFooter);
   return sections.join("\n\n");
 }
