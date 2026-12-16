@@ -19,18 +19,33 @@ export function installCommand(repoRoot: string): string | undefined {
 
 /**
  * PR마다 망보를 돌리는 GitHub Actions 워크플로.
- * 로컬 모델이 필요하므로 `mangbo` 라벨의 self-hosted 러너(Ollama가 있는 머신)에서 돈다.
+ * - 기본: `mangbo` 라벨의 self-hosted 러너(Ollama가 있는 머신)에서 모델까지 쓴다
+ * - hosted: GitHub 기본 러너에서 모델 없이 돈다. 러너를 준비할 필요가 없다
  */
-export function workflowYaml(install: string | undefined, language: Language): string {
+export function workflowYaml(install: string | undefined, language: Language, hosted = false): string {
   const installStep = install
     ? `
       # Types come from the dependencies; install scripts are not needed for the review.
       - run: ${install}
 `
     : "";
+  const header = hosted
+    ? `# Runs on a GitHub-hosted runner without a model: the Burrow Map and every structure-based check.
+# Spots that need the model are listed as not checked. For those, use \`mangbo init --github\` with a self-hosted runner.`
+    : `# Runs on a self-hosted runner labeled \`${RUNNER_LABEL}\`: a machine with Ollama, because Mangbo uses a local model.
+# The code stays on that machine; only the report is posted as a PR comment.`;
+  const runner = hosted ? "ubuntu-latest" : `[self-hosted, ${RUNNER_LABEL}]`;
+  const timeout = hosted ? 15 : 30;
+  const setupNode = hosted
+    ? `
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+`
+    : "";
+  const modelFlag = hosted ? " --no-model" : "";
   return `${WORKFLOW_MARKER}
-# Runs on a self-hosted runner labeled \`${RUNNER_LABEL}\`: a machine with Ollama, because Mangbo uses a local model.
-# The code stays on that machine; only the report is posted as a PR comment.
+${header}
 name: mangbo
 
 on:
@@ -48,15 +63,15 @@ concurrency:
 jobs:
   review:
     if: github.event.pull_request.draft == false
-    runs-on: [self-hosted, ${RUNNER_LABEL}]
-    timeout-minutes: 30
+    runs-on: ${runner}
+    timeout-minutes: ${timeout}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-${installStep}
+${setupNode}${installStep}
       # Fails the check on a critical alarm. Minor alarms are only shown.
-      - run: npx --yes mangbo@latest pr \${{ github.event.pull_request.number }} --post --lang=${language}
+      - run: npx --yes mangbo@latest pr \${{ github.event.pull_request.number }} --post --lang=${language}${modelFlag}
         env:
           GH_TOKEN: \${{ github.token }}
 `;
@@ -70,13 +85,13 @@ export function planWorkflow(path: string, existing: string | undefined): Workfl
   return { action: "write", path, updated: existing !== undefined };
 }
 
-export function installWorkflow(repoRoot: string, language: Language): WorkflowPlan {
+export function installWorkflow(repoRoot: string, language: Language, hosted = false): WorkflowPlan {
   const path = join(repoRoot, WORKFLOW_PATH);
   const existing = existsSync(path) ? readFileSync(path, "utf8") : undefined;
   const plan = planWorkflow(path, existing);
   if (plan.action === "write") {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, workflowYaml(installCommand(repoRoot), language));
+    writeFileSync(path, workflowYaml(installCommand(repoRoot), language, hosted));
   }
   return plan;
 }

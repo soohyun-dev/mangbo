@@ -108,10 +108,13 @@ git push                   # 순찰
 ## PR마다 자동 리뷰
 
 ```sh
-npx mangbo init --github   # .github/workflows/mangbo.yml을 쓰고 남은 준비를 알려 줌
+npx mangbo init --github --hosted   # 준비 없이: GitHub 기본 러너, 모델 없이
+npx mangbo init --github            # 전체 리뷰: Ollama가 있는 내 머신을 러너로
 ```
 
-망보는 로컬 모델이 필요해서, 워크플로는 Ollama가 있는 머신에서 돕니다. 그 머신을 `mangbo` 라벨의 [self-hosted GitHub Actions 러너](https://docs.github.com/actions/hosting-your-own-runners)로 등록하면 됩니다. 만들어지는 워크플로는 이렇습니다.
+**`--hosted`**는 GitHub 기본 러너에서 모델 없이 돕니다. 파일을 커밋하면 끝입니다. PR마다 흐름 점검과 구조로 확정하는 점검을 모두 하고, 모델이 필요한 지점은 "확인하지 못함"으로 남깁니다.
+
+모델까지 쓰는 전체 리뷰는 Ollama가 있는 머신에서 돕니다. 그 머신을 `mangbo` 라벨의 [self-hosted GitHub Actions 러너](https://docs.github.com/actions/hosting-your-own-runners)로 등록하면 됩니다. 만들어지는 워크플로는 이렇습니다.
 
 ```yaml
 # .github/workflows/mangbo.yml

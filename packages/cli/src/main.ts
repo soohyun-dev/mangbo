@@ -175,14 +175,16 @@ async function runInit(args: string[]): Promise<number> {
 /** mangbo init --github: PR마다 망보를 돌리는 워크플로를 쓰고, 러너 준비를 안내한다. 훅은 설치하지 않는다 */
 async function initGitHub(repoRoot: string, args: string[], language: Language): Promise<number> {
   const text = messages(language);
-  const ready = await checkModel(flag(args, "model") ?? DEFAULT_MODEL, text);
-  const plan = installWorkflow(repoRoot, language);
+  const hosted = args.includes("--hosted");
+  // GitHub 기본 러너는 모델 없이 돈다: 이 머신의 모델은 확인할 필요가 없다
+  const ready = hosted || (await checkModel(flag(args, "model") ?? DEFAULT_MODEL, text));
+  const plan = installWorkflow(repoRoot, language, hosted);
   if (plan.action === "skip") {
     console.log(text.workflowSkipped(WORKFLOW_PATH));
     return 0;
   }
   console.log(text.workflowWritten(WORKFLOW_PATH, plan.updated));
-  console.log(text.workflowNextSteps(RUNNER_LABEL));
+  console.log(hosted ? text.hostedNextSteps : text.workflowNextSteps(RUNNER_LABEL));
   if (!ready) console.log(text.modelNotReady);
   return 0;
 }
@@ -217,7 +219,15 @@ async function runPullRequest(args: string[]): Promise<number> {
       console.log(body);
       return exitCode;
     }
-    const result = postReport(pr, body, repoRoot);
+    let result: "created" | "updated";
+    try {
+      result = postReport(pr, body, repoRoot);
+    } catch (error) {
+      // 포크 PR의 읽기 전용 토큰 등: 보고는 로그에 남기고, 체크 결과는 경보대로 둔다
+      console.log(body);
+      console.error(text.postFailed(error instanceof Error ? error.message.split("\n")[0] : String(error)));
+      return exitCode;
+    }
     console.log(text.posted(number, result === "created"));
     // 줄 코멘트는 덤이다: 권한이 없는 토큰(포크 PR 등)이라 실패해도 보고 코멘트는 이미 남았다
     try {

@@ -3,7 +3,7 @@
 <sub>[English](../../guide/commands.md) · **한국어**</sub>
 
 ```
-mangbo init   [--model=<이름>] [--uninstall] [--github]
+mangbo init   [--model=<이름>] [--uninstall] [--github [--hosted]]
 mangbo review [--base=<브랜치>] [--model=<이름>] [--keep-model] [--no-cache]
 mangbo pr     <번호> [--post] [--model=<이름>]
 ```
@@ -38,6 +38,8 @@ mangbo init --github     # 대신 PR마다 리뷰 (아래)
 `.github/workflows/mangbo.yml`을 씁니다. draft가 아닌 PR을 열거나, 커밋을 올리거나, 다시 열 때마다 `mangbo pr <번호> --post`가 돌아 PR 코멘트로 보고를 남기고, 다음 커밋 때 그 코멘트를 고칩니다. 크리티컬 경보가 있으면 체크가 실패합니다.
 
 - 망보는 로컬 모델이 필요해서 **`mangbo` 라벨의 self-hosted 러너**(Ollama가 있는 머신)에서 돕니다. 러너 등록 순서는 망보가 출력해 줍니다.
+- **`--github --hosted`**는 대신 `ubuntu-latest`에서 `--no-model`로 돕니다. 준비할 것이 없고, 흐름 점검과 구조로 확정하는 점검을 모두 하며, 모델이 필요한 지점은 "확인하지 못함"으로 남깁니다.
+- 포크에서 온 PR은 토큰이 읽기 전용이라 코멘트를 달 수 없습니다. 보고는 작업 로그에 남고, 체크는 경보대로 정해집니다.
 - 타입을 얻으려고 먼저 의존성을 설치합니다. lockfile에 맞는 명령(npm, pnpm, yarn)을 쓰고 설치 스크립트는 돌리지 않습니다.
 - 보고 언어는 `init`을 실행한 언어를 따릅니다.
 - `.github/workflows/mangbo.yml`이 이미 있고 망보가 쓴 파일이 아니면 건드리지 않습니다.

@@ -350,6 +350,15 @@ describe("mangbo init --github: PR 순찰 워크플로", () => {
     assert.match(yaml, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   });
 
+  it("--hosted: GitHub 기본 러너에서 Node를 준비하고 모델 없이 돈다", () => {
+    const yaml = workflowYaml("npm ci --ignore-scripts --no-audit --no-fund", "en", true);
+    assert.match(yaml, /runs-on: ubuntu-latest/);
+    assert.doesNotMatch(yaml, /runs-on: \[self-hosted/);
+    assert.match(yaml, /actions\/setup-node@v4/);
+    assert.match(yaml, /--post --lang=en --no-model/);
+    assert.ok(yaml.indexOf("setup-node") < yaml.indexOf("npm ci"));
+  });
+
   it("package.json이 없으면 설치 단계를 넣지 않는다", () => {
     assert.doesNotMatch(workflowYaml(undefined, "en"), /install|npm ci/);
   });
