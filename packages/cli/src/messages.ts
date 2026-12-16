@@ -28,6 +28,8 @@ export interface Messages {
   plainTotal: (count: number) => string;
 
   markdownTitle: string;
+  /** PR 코멘트의 단계별 망보 그림 설명 */
+  stateAlt: { alert: string; warning: string; safe: string };
 
   usage: (base: string, model: string) => string;
   pluginFallback: (reason: string) => string;
@@ -72,6 +74,7 @@ const ko: Messages = {
   plainTotal: (count) => (count > 0 ? `크리티컬 ${count}건.` : "크리티컬 없음."),
 
   markdownTitle: "### 망보 순찰 보고",
+  stateAlt: { alert: "경보를 외치는 망보", warning: "쌍안경으로 살피는 망보", safe: "엄지를 든 망보" },
 
   usage: (base, model) => `사용:
   mangbo init [--model=${model}] [--uninstall]
@@ -120,6 +123,7 @@ const en: Messages = {
   plainTotal: (count) => (count > 0 ? `${count} critical.` : "No critical issues."),
 
   markdownTitle: "### Mangbo patrol report",
+  stateAlt: { alert: "Mangbo sounding the alarm", warning: "Mangbo looking closer through binoculars", safe: "Mangbo giving a thumbs up" },
 
   usage: (base, model) => `Usage:
   mangbo init [--model=${model}] [--uninstall]
