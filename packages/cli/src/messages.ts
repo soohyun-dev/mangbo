@@ -89,10 +89,10 @@ const ko: Messages = {
 
   usage: (base, model) => `사용:
   mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--keep-model] [--no-cache] [--no-model]
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model]
   mangbo pr <번호> [--post] [--model=${model}] [--no-cache] [--no-model]`,
   pluginFallback: (reason) => `⚠️  규칙 플러그인: ${reason}. 기본 규칙으로 순찰한다.`,
-  modelUnreachable: (url) => `Ollama(${url})에 연결할 수 없다`,
+  modelUnreachable: (url) => `모델 서버(${url})에 연결할 수 없다`,
   patrolSkipped: "이번 순찰은 건너뛴다. (ollama serve 또는 Ollama 앱 실행)",
   offlineFallback: "모델 없이, 구조로 확정하는 점검과 흐름 점검만 한다. (ollama serve 또는 Ollama 앱 실행)",
   offlineModelMissing: (model) => `⚠️  모델 ${model}이 없어 모델 없이 순찰한다. 받기: ollama pull ${model}`,
@@ -158,10 +158,10 @@ const en: Messages = {
 
   usage: (base, model) => `Usage:
   mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--keep-model] [--no-cache] [--no-model]
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model]
   mangbo pr <number> [--post] [--model=${model}] [--no-cache] [--no-model]`,
   pluginFallback: (reason) => `⚠️  Rule plugin: ${reason}. Patrolling with the built-in rules.`,
-  modelUnreachable: (url) => `Cannot reach Ollama at ${url}`,
+  modelUnreachable: (url) => `Cannot reach the model server at ${url}`,
   patrolSkipped: "Skipping this patrol. (Run `ollama serve` or open the Ollama app.)",
   offlineFallback: "Patrolling without a model: structure-based checks and the Burrow Map only. (Run `ollama serve` or open the Ollama app.)",
   offlineModelMissing: (model) => `⚠️  Model ${model} is not installed, so patrolling without a model. Get it: ollama pull ${model}`,

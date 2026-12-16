@@ -22,7 +22,8 @@ Precedence: **command-line options > config file > defaults**
 |---|---|---|---|
 | [`language`](#language) | `"en"` \| `"ko"` | system language | Report language |
 | [`persona`](#persona) | boolean | `true` | Report in Mangbo's sentry voice |
-| [`model`](#model) | string | `qwen3.5:9b` | Ollama model name |
+| [`model`](#model) | string | `qwen3.5:9b` | Model name on the model server |
+| [`server`](#server) | string | local Ollama | Model server: Ollama, or an OpenAI-compatible server (`…/v1`) |
 | [`base`](#base) | string | `main` | What `mangbo review` compares against |
 | [`plugins`](#plugins) | string[] | `[]` | Rule plugins to load |
 | [`disabledRules`](#disabledrules) | string[] | `[]` | Built-in rule ids to turn off |
@@ -73,6 +74,20 @@ Mangbo asks short, schema-constrained questions, so a bigger model is not automa
 | qwen3:14b | ~10 GB | 5.7 | 100% |
 
 <sub>Model-only verdicts on the M0 cases, without the structural detectors. With detectors on, as in real use, there are fewer false positives.</sub>
+
+## `server`
+
+Where the model runs. By default, Ollama on this machine (`OLLAMA_HOST` is honored, as by Ollama itself).
+
+```json
+{ "server": "http://localhost:1234/v1" }
+```
+
+- An address ending in **`/v1`** is treated as an **OpenAI-compatible server**: LM Studio, the llama.cpp server, vLLM, or Ollama's own `/v1`. Mangbo uses `/chat/completions` with a JSON schema and asks the server to skip thinking. `MANGBO_API_KEY` is sent as a Bearer token if your server needs one.
+- Anything else is Ollama (`http://gpu-box:11434`).
+- Also `--server=<url>` on the command line, or `MANGBO_SERVER`. Order: `--server`, this setting, `MANGBO_SERVER`, `OLLAMA_HOST`.
+- `model` is the name your server uses (`/v1/models` lists them).
+- Mangbo sends your code to this server. Keep it on your machine or your own network to keep the promise that code doesn't leave.
 
 ## `base`
 

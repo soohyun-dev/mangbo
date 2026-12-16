@@ -209,7 +209,7 @@ Mangbo still patrols. Without a model (`--no-model`, Ollama not running, or the 
 <details>
 <summary><strong>Can I use a different model?</strong></summary>
 
-Yes, any Ollama model: `--model=<name>` or `"model"` in the config file. Bigger models catch a little more and raise more false alarms. The comparison is in [Accuracy](docs/ACCURACY.md#model-comparison).
+Yes, any Ollama model: `--model=<name>` or `"model"` in the config file. LM Studio, the llama.cpp server and vLLM work too: point [`server`](docs/guide/configuration.md#server) at their OpenAI-compatible `/v1` address. Bigger models catch a little more and raise more false alarms. The comparison is in [Accuracy](docs/ACCURACY.md#model-comparison).
 </details>
 
 <details>
