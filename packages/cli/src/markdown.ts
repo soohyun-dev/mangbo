@@ -10,6 +10,7 @@ import {
   type ReviewSummary,
 } from "./report.ts";
 import type { Language } from "../../detectors/src/index.ts";
+import type { GeneralReview, ReviewComment } from "../../core/src/generalReview.ts";
 import { messages } from "./messages.ts";
 
 /** 망보가 남긴 코멘트를 알아보는 표시: 다시 돌리면 새 코멘트 대신 이 코멘트를 갱신한다 */
@@ -67,6 +68,45 @@ function breakBlock(cause: string, breaks: BurrowBreak[], link: LocationLink, la
   ].join("\n");
 }
 
+function tableCell(text: string): string {
+  return text.replace(/\|/g, "\\|").replace(/\n+/g, " ");
+}
+
+/** 전반 리뷰 요약: 전체 설명과 접어 둔 파일별 변경 표 */
+function reviewSummaryBlock(review: GeneralReview, language: Language): string | undefined {
+  const text = messages(language);
+  if (!review.overview && review.files.length === 0) return undefined;
+  const rows = review.files.map(
+    (file) => `| \`${tableCell(file.file)}\` <sub>+${file.added} −${file.removed}</sub> | ${tableCell(file.change || "—")}${review.skippedFiles.includes(file.file) ? ` <sub>${text.reviewLargeFile}</sub>` : ""} |`,
+  );
+  return [
+    `### ${text.reviewSummaryTitle}`,
+    ...(review.overview ? [review.overview] : []),
+    "",
+    `<details><summary>${text.reviewFiles(review.files.length)}</summary>`,
+    "",
+    `| ${text.reviewFileHeader} | ${text.reviewChangeHeader} |`,
+    "|---|---|",
+    ...rows,
+    "",
+    "</details>",
+  ].join("\n");
+}
+
+export function commentLabel(comment: ReviewComment, language: Language): string {
+  const text = messages(language);
+  return `**${text.reviewCategory[comment.category]}** · ${text.reviewImportance[comment.importance]}`;
+}
+
+function reviewCommentsBlock(review: GeneralReview, link: LocationLink, language: Language): string {
+  const text = messages(language);
+  if (review.comments.length === 0) return text.reviewNoComments;
+  return [
+    `### ${text.reviewCommentsTitle(review.comments.length)}`,
+    ...review.comments.map((comment) => `- ${link(comment.file, comment.line)} ${commentLabel(comment, language)} — ${comment.body}`),
+  ].join("\n");
+}
+
 /**
  * PR 코멘트용 보초 일지. 터미널 보고와 같은 순서(흐름 점검 → 경보 → 경미 → 마무리)를 마크다운으로.
  * 경미한 경보는 접어 둔다.
@@ -91,6 +131,7 @@ export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plai
     ...(options.persona === false ? [] : [stateImage(state, text.stateAlt[state])]),
     text.markdownTitle,
     text.patrol(summary.fileCount, summary.changedLineCount),
+    ...(summary.review ? [reviewSummaryBlock(summary.review, language)].filter((block): block is string => !!block) : []),
     ...(summary.notices ?? []).map((notice) => `> ⚠️ ${notice}`),
     ...[...breakGroups].map(([cause, breaks]) => breakBlock(cause, breaks, link, language)),
     ...critical.map((alarm) => alarmBlock(alarm, link, language)),
@@ -101,6 +142,7 @@ export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plai
       [`<details><summary>${text.minorSummary(minor.length)}</summary>`, "", ...items, "", "</details>"].join("\n"),
     );
   }
+  if (summary.review) sections.push(reviewCommentsBlock(summary.review, link, language));
   sections.push(criticalCount > 0 ? text.alarmTotal(criticalCount) : text.allQuiet);
   return sections.join("\n\n");
 }

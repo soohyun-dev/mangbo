@@ -5,6 +5,8 @@ export interface JsonChatRequest {
   schema: object;
   temperature: number;
   contextTokens?: number;
+  /** 출력 한도. 판정은 짧아 기본 512, 리뷰 의견처럼 긴 답은 늘린다 */
+  maxTokens?: number;
 }
 
 export interface JsonChatResult<T> {
@@ -108,7 +110,7 @@ function ollamaBody(request: JsonChatRequest): object {
       options: {
         temperature: request.temperature,
         num_ctx: request.contextTokens ?? DEFAULT_CONTEXT_TOKENS,
-        num_predict: MAX_OUTPUT_TOKENS,
+        num_predict: request.maxTokens ?? MAX_OUTPUT_TOKENS,
       },
   };
 }
@@ -129,7 +131,7 @@ function openAiBody(request: JsonChatRequest, noThinking: boolean): object {
       { role: "user", content: request.user },
     ],
     temperature: request.temperature,
-    max_tokens: MAX_OUTPUT_TOKENS,
+    max_tokens: request.maxTokens ?? MAX_OUTPUT_TOKENS,
     stream: false,
     response_format: { type: "json_schema", json_schema: { name: "mangbo", schema: request.schema } },
   };
@@ -161,7 +163,7 @@ async function requestOnce<T>(request: JsonChatRequest, baseUrl: string, noThink
 
   const { content, truncated } = openAi ? await openAiContent(response) : await ollamaContent(response);
   if (truncated) {
-    throw new InvalidModelOutputError(`출력이 ${MAX_OUTPUT_TOKENS}토큰을 넘어 잘림`);
+    throw new InvalidModelOutputError(`출력이 ${request.maxTokens ?? MAX_OUTPUT_TOKENS}토큰을 넘어 잘림`);
   }
 
   return {
@@ -210,6 +212,14 @@ export async function unloadModel(model: string, baseUrl: string = modelServer()
 
 /** 서버에 있는 모델 이름 목록. 서버에 닿지 않으면 ModelUnavailableError */
 export async function installedModels(baseUrl: string = modelServer()): Promise<string[]> {
+  return [...(await installedModelSizes(baseUrl)).keys()];
+}
+
+/**
+ * 서버에 있는 모델과 파일 크기(바이트). OpenAI 호환 서버는 크기를 알려 주지 않아 0.
+ * 서버에 닿지 않으면 ModelUnavailableError
+ */
+export async function installedModelSizes(baseUrl: string = modelServer()): Promise<Map<string, number>> {
   const openAi = serverApi(baseUrl) === "openai";
   const response = await fetch(openAi ? `${baseUrl}/models` : `${baseUrl}/api/tags`, {
     headers: openAi ? authHeaders() : {},
@@ -220,8 +230,17 @@ export async function installedModels(baseUrl: string = modelServer()): Promise<
   if (!response.ok) throw new ModelUnavailableError(baseUrl);
   if (openAi) {
     const body = (await response.json()) as { data?: { id: string }[] };
-    return (body.data ?? []).map((model) => model.id);
+    return new Map((body.data ?? []).map((model) => [model.id, 0]));
   }
-  const body = (await response.json()) as { models: { name: string }[] };
-  return body.models.map((model) => model.name);
+  const body = (await response.json()) as { models: { name: string; size?: number }[] };
+  return new Map(body.models.map((model) => [model.name, model.size ?? 0]));
+}
+
+/**
+ * 이 머신에서 돌리기엔 큰 모델인가. 모델 서버는 모델 파일 크기에 문맥(8K)·실행 버퍼로 1~2GB를 더 잡는다.
+ * 16GB 맥에서 9.3GB 모델(qwen3:14b)은 서버가 11GB를 잡아 화면이 멈췄고, 7.6GB(qwen3.5:9b)는 괜찮았다.
+ * 그래서 메모리의 절반을 넘는 모델이면 경고한다. 크기를 모르면(0) 경고하지 않는다
+ */
+export function tooBigForMemory(modelBytes: number, totalMemoryBytes: number): boolean {
+  return modelBytes > 0 && modelBytes > totalMemoryBytes / 2;
 }

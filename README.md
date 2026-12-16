@@ -26,6 +26,7 @@
   <a href="docs/guide/commands.md">Commands</a> ·
   <a href="docs/guide/alarms.md">Alarms</a> ·
   <a href="docs/guide/burrow-map.md">Burrow Map</a> ·
+  <a href="docs/guide/review.md">Review</a> ·
   <a href="docs/guide/how-it-works.md">How it works</a> ·
   <a href="docs/ACCURACY.md">Accuracy</a>
 </p>
@@ -63,7 +64,7 @@ error: failed to push some refs
 |---|---|---|---|
 | Where your code goes | stays local | sent to a third-party server | **stays local** |
 | Cost | free | per seat or per token | **free** (a local model) |
-| What they flag | style and known patterns | anything the model notices | **critical bugs only**, minor ones folded away |
+| What they flag | style and known patterns | anything the model notices | **alarms** for provable bugs (block) + a pull request **summary**; review comments are experimental |
 | Breaks outside the diff | — | varies | **Burrow Map**: types, links, events, server/client boundary |
 | Decides with | fixed rules | a large model | structure first, then a small model, **3 votes, unanimous** |
 
@@ -73,6 +74,7 @@ error: failed to push some refs
 - **🎯 Few false alarms, by design.** Suspicious spots are picked deterministically. When the code structure settles the question, the model is never asked. When it is asked, it gets one narrow question three times, and Mangbo only raises an alarm if all three answers agree.
 - **🕳️ Burrow Map.** Finds what your change breaks *outside the diff*: types, page links, event and Context pairs, the Next.js server/client boundary, route params, middleware matcher coverage, and flows you declare.
 - **📝 Critical vs. minor.** Critical alarms block the push. Minor ones are shown, folded away, and never block.
+- **💬 Review, in any language.** A summary of the pull request, one line per changed file, and, as an experiment you turn on, comments on the changed lines (bug, security, performance, maintainability), each checked a second time before it is posted. Small fixes come as one-click GitHub suggestions. Works on any language. See [Review](docs/guide/review.md).
 - **🤖 Pull request comments.** `mangbo pr 42 --post` posts the report on the PR and updates it on every new push.
 - **🧩 Rule plugins.** Turn the bug your team keeps reintroducing into a rule.
 - **🪶 Small model.** The default `qwen3.5:9b` runs on a 16 GB Mac, and Mangbo unloads it as soon as the patrol ends.

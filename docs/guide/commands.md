@@ -66,6 +66,7 @@ mangbo review --base=origin/develop
 | `--no-cache` | | Ask the model again even for a spot it has already judged (see below) |
 | `--no-model` | | Patrol without a model: structure-based checks and the Burrow Map only (see below) |
 | `--server` | local Ollama | Model server address; `…/v1` means OpenAI-compatible. See [Configuration › server](configuration.md#server) |
+| `--review` | | Also write a summary and review comments (see [Review](review.md)). Off by default here; never in the hook |
 
 What gets patrolled:
 
@@ -101,6 +102,8 @@ mangbo pr 42 --post    # post it as a PR comment
 | `--model` | Model to use |
 | `--no-cache` | Ask the model again even for a spot it has already judged |
 | `--no-model` | Patrol without a model |
+| `--no-review` | Skip the summary for this run (on by default here; see [Review](review.md)) |
+| `--comments` | Also leave review comments on changed lines (experimental, off by default) |
 
 - The PR branch is checked out into a temporary folder (a git worktree), patrolled, then removed. Your working tree and branch are untouched.
 - The base is the PR's target branch. The config and rule plugins come from the PR branch.

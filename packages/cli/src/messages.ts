@@ -18,6 +18,17 @@ export interface Messages {
   minorSummary: (count: number) => string;
   alarmTotal: (count: number) => string;
   allQuiet: string;
+  reviewSummaryTitle: string;
+  reviewFiles: (count: number) => string;
+  reviewFileHeader: string;
+  reviewChangeHeader: string;
+  reviewCommentsTitle: (count: number) => string;
+  reviewNoComments: string;
+  reviewLargeFile: string;
+  reviewCategory: Record<"bug" | "security" | "performance" | "maintainability", string>;
+  reviewImportance: Record<"high" | "medium" | "low", string>;
+  reviewInlineFooter: string;
+  reviewProgress: (done: number, total: number) => string;
   streak: (count: number) => string;
 
   plainChecked: (files: number, lines: number) => string;
@@ -37,6 +48,7 @@ export interface Messages {
   patrolSkipped: string;
   offlineFallback: string;
   offlineModelMissing: (model: string) => string;
+  modelTooBig: (model: string, modelGb: number, memoryGb: number) => string;
   patrolFailed: string;
   ollamaInstall: string;
   modelReady: (model: string) => string;
@@ -75,6 +87,17 @@ const ko: Messages = {
   minorSummary: (count) => `📝 경미 ${count}건 — 알아 두면 좋은 곳`,
   alarmTotal: (count) => `🚨 경보 ${count}건. 그 외 이상 없음.`,
   allQuiet: "🌙 망보 근무 이상 무. 굴은 안전하다.",
+  reviewSummaryTitle: "📋 요약",
+  reviewFiles: (count) => `바뀐 파일 ${count}개`,
+  reviewFileHeader: "파일",
+  reviewChangeHeader: "변경",
+  reviewCommentsTitle: (count) => `💬 리뷰 의견 ${count}건`,
+  reviewNoComments: "💬 따로 남길 리뷰 의견은 없다.",
+  reviewLargeFile: "(커서 의견은 생략)",
+  reviewCategory: { bug: "버그", security: "보안", performance: "성능", maintainability: "유지보수" },
+  reviewImportance: { high: "높음", medium: "보통", low: "낮음" },
+  reviewInlineFooter: "망보 리뷰 의견 · push를 막지 않는다",
+  reviewProgress: (done, total) => `💬 리뷰 중… 파일 ${done}/${total}`,
   streak: (count) => `(무경보 ${count}번째 순찰)`,
 
   plainChecked: (files, lines) => `파일 ${files}개, 변경 ${lines}줄 검사.`,
@@ -89,12 +112,13 @@ const ko: Messages = {
 
   usage: (base, model) => `사용:
   mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model]
-  mangbo pr <번호> [--post] [--model=${model}] [--no-cache] [--no-model]`,
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review]
+  mangbo pr <번호> [--post] [--model=${model}] [--no-cache] [--no-model] [--review|--no-review]`,
   pluginFallback: (reason) => `⚠️  규칙 플러그인: ${reason}. 기본 규칙으로 순찰한다.`,
   modelUnreachable: (url) => `모델 서버(${url})에 연결할 수 없다`,
   patrolSkipped: "이번 순찰은 건너뛴다. (ollama serve 또는 Ollama 앱 실행)",
   offlineFallback: "모델 없이, 구조로 확정하는 점검과 흐름 점검만 한다. (ollama serve 또는 Ollama 앱 실행)",
+  modelTooBig: (model, modelGb, memoryGb) => `모델 ${model}(${modelGb.toFixed(1)}GB)은 이 머신 메모리(${memoryGb.toFixed(0)}GB)의 절반을 넘는다. 리뷰하는 동안 화면이 멈출 수 있다. 더 작은 모델(qwen3.5:9b 등)을 권한다`,
   offlineModelMissing: (model) => `⚠️  모델 ${model}이 없어 모델 없이 순찰한다. 받기: ollama pull ${model}`,
   patrolFailed: "순찰하지 못했다.",
   ollamaInstall: "설치: https://ollama.com (설치 후 Ollama 앱 실행)",
@@ -123,9 +147,9 @@ const ko: Messages = {
   hookManual: (command) => `   그 훅에 직접 한 줄 추가: ${command}`,
   modelNotReady: "   모델이 준비되기 전에는 순찰을 건너뛰고 push는 막지 않는다.",
   posted: (pr, created) => `📮 PR #${pr}에 보초 일지를 ${created ? "남겼다" : "갱신했다"}.`,
-  inlinePosted: (count) => `📌 경보 ${count}건을 해당 줄에 달았다.`,
+  inlinePosted: (count) => `📌 코멘트 ${count}건을 해당 줄에 달았다.`,
   inlineFailed: (reason) => `📌 줄 코멘트는 달지 못했다 (${reason}). 보고 코멘트에는 모두 있다.`,
-  inlineReviewBody: (count) => `🚨 망보: 바뀐 줄에 크리티컬 경보 ${count}건. 자세한 보고는 PR 코멘트에 있다.`,
+  inlineReviewBody: (count) => `망보: 바뀐 줄에 코멘트 ${count}건 (경보·리뷰 의견). 전체 보고는 PR 코멘트에 있다.`,
   inlineSilence: (ruleId) => `틀린 경보면 이 줄에 \`// mangbo-ignore ${ruleId}\`를 달아 끌 수 있다.`,
 };
 
@@ -144,6 +168,17 @@ const en: Messages = {
   minorSummary: (count) => `📝 ${count} minor — worth knowing, not blocking`,
   alarmTotal: (count) => `🚨 ${count} ${count === 1 ? "alarm" : "alarms"}. All else quiet.`,
   allQuiet: "🌙 All quiet on watch. The burrow is safe.",
+  reviewSummaryTitle: "📋 Summary",
+  reviewFiles: (count) => `${count} changed ${count === 1 ? "file" : "files"}`,
+  reviewFileHeader: "File",
+  reviewChangeHeader: "Change",
+  reviewCommentsTitle: (count) => `💬 ${count} review ${count === 1 ? "comment" : "comments"}`,
+  reviewNoComments: "💬 No review comments.",
+  reviewLargeFile: "(too large for comments)",
+  reviewCategory: { bug: "Bug", security: "Security", performance: "Performance", maintainability: "Maintainability" },
+  reviewImportance: { high: "high", medium: "medium", low: "low" },
+  reviewInlineFooter: "Mangbo review comment · does not block",
+  reviewProgress: (done, total) => `💬 Reviewing… file ${done}/${total}`,
   streak: (count) => `(${count} quiet ${count === 1 ? "patrol" : "patrols"} in a row)`,
 
   plainChecked: (files, lines) => `Checked ${files} files, ${lines} changed lines.`,
@@ -158,12 +193,13 @@ const en: Messages = {
 
   usage: (base, model) => `Usage:
   mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model]
-  mangbo pr <number> [--post] [--model=${model}] [--no-cache] [--no-model]`,
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review]
+  mangbo pr <number> [--post] [--model=${model}] [--no-cache] [--no-model] [--review|--no-review]`,
   pluginFallback: (reason) => `⚠️  Rule plugin: ${reason}. Patrolling with the built-in rules.`,
   modelUnreachable: (url) => `Cannot reach the model server at ${url}`,
   patrolSkipped: "Skipping this patrol. (Run `ollama serve` or open the Ollama app.)",
   offlineFallback: "Patrolling without a model: structure-based checks and the Burrow Map only. (Run `ollama serve` or open the Ollama app.)",
+  modelTooBig: (model, modelGb, memoryGb) => `Model ${model} (${modelGb.toFixed(1)} GB) is over half of this machine's memory (${memoryGb.toFixed(0)} GB). The screen may freeze while it reviews. A smaller model (such as qwen3.5:9b) is recommended`,
   offlineModelMissing: (model) => `⚠️  Model ${model} is not installed, so patrolling without a model. Get it: ollama pull ${model}`,
   patrolFailed: "Patrol failed.",
   ollamaInstall: "Install: https://ollama.com (then open the Ollama app)",
@@ -192,9 +228,9 @@ const en: Messages = {
   hookManual: (command) => `   Add this line to that hook yourself: ${command}`,
   modelNotReady: "   Until the model is ready, patrols are skipped and pushes are not blocked.",
   posted: (pr, created) => `📮 ${created ? "Posted" : "Updated"} the patrol report on PR #${pr}.`,
-  inlinePosted: (count) => `📌 Put ${count} ${count === 1 ? "alarm" : "alarms"} on the lines.`,
+  inlinePosted: (count) => `📌 Put ${count} ${count === 1 ? "comment" : "comments"} on the lines.`,
   inlineFailed: (reason) => `📌 Could not put comments on the lines (${reason}). The report comment has everything.`,
-  inlineReviewBody: (count) => `🚨 Mangbo: ${count} critical ${count === 1 ? "alarm" : "alarms"} on changed lines. The full report is in the PR comment.`,
+  inlineReviewBody: (count) => `Mangbo: ${count} ${count === 1 ? "comment" : "comments"} on changed lines (alarms and review comments). The full report is in the PR comment.`,
   inlineSilence: (ruleId) => `If this alarm is wrong, add \`// mangbo-ignore ${ruleId}\` on this line to silence it.`,
 };
 

@@ -23,9 +23,41 @@ export interface MangboConfig {
   flows: Flow[];
   /** 보고 언어. 없으면 시스템 언어(한국어면 ko, 아니면 en) */
   language?: Language;
+  /** 전반 리뷰(요약·리뷰 의견) */
+  review: ReviewSettings;
 }
 
-const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [], ignore: [], flows: [] };
+export interface ReviewSettings {
+  /** `mangbo pr`에서 할지. 기본 true */
+  pr: boolean;
+  /** `mangbo review`에서 할지. 느려서 기본 false. push 전 훅에서는 하지 않는다 (훅은 막을지만 정한다) */
+  local: boolean;
+  /**
+   * 바뀐 줄에 리뷰 의견까지 달지. 기본 false (실험): qwen3.5:9b로는 실행마다 흔들려서,
+   * 기본은 요약과 파일별 설명만 한다. 더 큰 모델을 쓸 때 켜 볼 만하다
+   */
+  comments: boolean;
+  /** PR당 리뷰 의견 상한. 기본 10 */
+  maxComments: number;
+  /** 리뷰에만 다른(보통 더 큰) 모델을 쓸 때 */
+  model?: string;
+}
+
+const DEFAULT_REVIEW: ReviewSettings = { pr: true, local: false, comments: false, maxComments: 10 };
+
+function reviewSettings(value: unknown): ReviewSettings {
+  if (typeof value !== "object" || value === null) return DEFAULT_REVIEW;
+  const raw = value as Record<string, unknown>;
+  return {
+    pr: typeof raw.pr === "boolean" ? raw.pr : DEFAULT_REVIEW.pr,
+    local: typeof raw.local === "boolean" ? raw.local : DEFAULT_REVIEW.local,
+    comments: typeof raw.comments === "boolean" ? raw.comments : DEFAULT_REVIEW.comments,
+    maxComments: typeof raw.maxComments === "number" && raw.maxComments >= 0 ? Math.floor(raw.maxComments) : DEFAULT_REVIEW.maxComments,
+    model: typeof raw.model === "string" ? raw.model : undefined,
+  };
+}
+
+const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [], ignore: [], flows: [], review: DEFAULT_REVIEW };
 
 function flowList(value: unknown): Flow[] {
   if (!Array.isArray(value)) return [];
@@ -57,5 +89,6 @@ export function readConfig(repoRoot: string): MangboConfig {
     ignore: stringList(raw.ignore),
     flows: flowList(raw.flows),
     language: raw.language === "ko" || raw.language === "en" ? raw.language : undefined,
+    review: reviewSettings((raw as Record<string, unknown>).review),
   };
 }

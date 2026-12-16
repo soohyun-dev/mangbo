@@ -3,6 +3,7 @@ import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 import { assessSource } from "../../core/src/assess.ts";
 import { narrateInKorean } from "../../core/src/narrate.ts";
+import { generalReview } from "../../core/src/generalReview.ts";
 import type { VerdictCache } from "../../core/src/verdictCache.ts";
 import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
 import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
@@ -23,7 +24,7 @@ import {
   type Rule,
   type Site,
 } from "../../detectors/src/index.ts";
-import { changedFilesSince, changedLinesSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
+import { changedFilesSince, changedLinesSince, fileDiffsSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
 import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
 import { BURROW_MAP_RULE_ID, isIgnored } from "./ignore.ts";
 import { pathMatcher } from "./glob.ts";
@@ -44,6 +45,8 @@ export interface ReviewOptions {
   offline?: boolean;
   /** 모델 판정 캐시. 없으면 매번 묻는다 */
   cache?: VerdictCache;
+  /** 전반 리뷰(요약·리뷰 의견)도 할지. 모델 없이 순찰할 때는 하지 않는다 */
+  generalReview?: { comments: boolean; maxComments: number; model?: string; onProgress?: (done: number, total: number) => void };
 }
 
 const REVIEWABLE = /\.(ts|tsx|js|jsx)$/;
@@ -293,6 +296,21 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   }
   const burrowBreaks = burrow.breaks.filter((item) => !ignored(item.file) && !breakIgnored(root, item));
 
+  const general =
+    options.generalReview && !options.offline
+      ? await generalReview(
+          fileDiffsSince(options.base, root).filter((change) => !ignored(change.file)),
+          {
+            model: options.generalReview.model ?? options.model,
+            language,
+            comments: options.generalReview.comments,
+            maxComments: options.generalReview.maxComments,
+            cache: options.cache,
+            onProgress: options.generalReview.onProgress,
+          },
+        )
+      : undefined;
+
   const changedLineCount = files.reduce(
     (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
     0,
@@ -304,7 +322,8 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     alarms,
     burrowBreaks,
     notices: burrow.notices,
-    elapsedMs,
+    review: general,
+    elapsedMs: elapsedMs + (general?.elapsedMs ?? 0),
   };
 }
 

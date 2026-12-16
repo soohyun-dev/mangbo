@@ -8,12 +8,13 @@
  * 모든 명령은 --lang=en|ko 로 보고 언어를 고를 수 있다 (기본: 설정 → 시스템 언어)
  * 크리티컬 경보가 있으면 종료 코드 1 (push 전 훅에서 막는다). 경미한 경보는 보여 주기만 한다.
  */
+import { totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
-import { installedModels, ModelUnavailableError, setModelServer, unloadModel } from "../../runtime/src/ollama.ts";
+import { installedModels, installedModelSizes, ModelUnavailableError, setModelServer, tooBigForMemory, unloadModel } from "../../runtime/src/ollama.ts";
 import type { Language, Rule } from "../../detectors/src/index.ts";
 import { changedLinesSince, repositoryRoot } from "./diff.ts";
 import { diskCache, type VerdictCache } from "../../core/src/verdictCache.ts";
-import { type MangboConfig, readConfig } from "./config.ts";
+import { type MangboConfig, readConfig, type ReviewSettings } from "./config.ts";
 import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { installWorkflow, RUNNER_LABEL, WORKFLOW_PATH } from "./workflow.ts";
@@ -69,17 +70,35 @@ function verdictCache(args: string[]): VerdictCache | undefined {
  * 모델 없이 순찰할지. `--no-model`이면 바로, 아니면 Ollama와 모델이 준비됐는지 보고 정한다.
  * 모델이 없어도 구조로 확정하는 점검과 흐름 점검은 돈다: 순찰 전체를 건너뛰지 않는다.
  */
-async function patrolsOffline(args: string[], model: string, text: Messages): Promise<boolean> {
+async function patrolsOffline(args: string[], model: string, text: Messages, reviewModel?: string): Promise<boolean> {
   if (args.includes("--no-model")) return true;
   try {
-    const models = await installedModels();
-    if (models.includes(model) || models.includes(`${model}:latest`)) return false;
+    const sizes = await installedModelSizes();
+    const sizeOf = (name: string) => sizes.get(name) ?? sizes.get(`${name}:latest`);
+    for (const name of new Set([model, reviewModel ?? model])) {
+      const bytes = sizeOf(name) ?? 0;
+      if (tooBigForMemory(bytes, totalmem())) console.log(`⚠️  ${text.modelTooBig(name, bytes / 1024 ** 3, totalmem() / 1024 ** 3)}`);
+    }
+    if (sizeOf(model) !== undefined) return false;
     console.log(text.offlineModelMissing(model));
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
     console.log(`📡 ${text.modelUnreachable(error.baseUrl)}. ${text.offlineFallback}`);
   }
   return true;
+}
+
+/** 전반 리뷰를 할지: --review·--no-review가 설정보다 우선한다 */
+function generalReviewFor(args: string[], enabled: boolean, settings: ReviewSettings, text: Messages) {
+  if (args.includes("--no-review")) return undefined;
+  if (!enabled && !args.includes("--review")) return undefined;
+  const interactive = process.stderr.isTTY;
+  return {
+    comments: settings.comments || args.includes("--comments"),
+    maxComments: settings.maxComments,
+    model: settings.model,
+    onProgress: interactive ? (done: number, total: number) => process.stderr.write(`\r${text.reviewProgress(done, total)}${done === total ? "\n" : ""}`) : undefined,
+  };
 }
 
 async function runReview(args: string[]): Promise<number> {
@@ -92,8 +111,8 @@ async function runReview(args: string[]): Promise<number> {
   try {
     const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
     const rules = await rulesFor(repoRoot, config, language);
-    const offline = await patrolsOffline(args, model, text);
-    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, ignore: config.ignore, language, cache: verdictCache(args), offline });
+    const offline = await patrolsOffline(args, model, text, config.review.model);
+    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, ignore: config.ignore, language, cache: verdictCache(args), offline, generalReview: generalReviewFor(args, config.review.local && !fromHook, config.review, text) });
     const blocked = blocksPush(summary);
     // 무경보 연속 기록은 실제 push 전 순찰만 센다
     const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
@@ -210,8 +229,8 @@ async function runPullRequest(args: string[]): Promise<number> {
   try {
     const prConfig = readConfig(checkout.dir);
     const rules = await rulesFor(checkout.dir, prConfig, language);
-    const offline = await patrolsOffline(args, model, text);
-    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, ignore: prConfig.ignore, language, cache: verdictCache(args), offline });
+    const offline = await patrolsOffline(args, model, text, config.review.model);
+    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, ignore: prConfig.ignore, language, cache: verdictCache(args), offline, generalReview: generalReviewFor(args, config.review.pr, config.review, text) });
     const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), { language, persona: config.persona });
     // 크리티컬 경보가 있으면 1: CI에서 PR 체크가 실패한다 (push 전 훅과 같은 기준)
     const exitCode = blocksPush(summary) ? 1 : 0;

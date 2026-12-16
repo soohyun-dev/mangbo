@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, describe, it } from "node:test";
-import { chatJson, InvalidModelOutputError } from "../src/ollama.ts";
+import { chatJson, InvalidModelOutputError, tooBigForMemory } from "../src/ollama.ts";
 
 const REQUEST = { model: "m", system: "", user: "", schema: {}, temperature: 0 };
 
@@ -45,5 +45,16 @@ describe("모델 서버 오류", { timeout: 20_000 }, () => {
     servers.push(fake.server);
     await assert.rejects(chatJson(REQUEST, fake.url), (error) => !(error instanceof InvalidModelOutputError));
     assert.equal(fake.calls(), 1);
+  });
+});
+
+describe("tooBigForMemory", () => {
+  const GB = 1024 ** 3;
+  it("16GB 머신에서 9.3GB 모델은 경고하고 7.6GB는 넘어간다", () => {
+    assert.equal(tooBigForMemory(9.3 * GB, 16 * GB), true);
+    assert.equal(tooBigForMemory(7.6 * GB, 16 * GB), false);
+  });
+  it("크기를 모르면(OpenAI 호환 서버) 경고하지 않는다", () => {
+    assert.equal(tooBigForMemory(0, 16 * GB), false);
   });
 });
