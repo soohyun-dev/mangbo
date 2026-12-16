@@ -107,7 +107,7 @@ function formatBreakGroup(cause: string, breaks: BurrowBreak[], language: Langua
   ].join("\n");
 }
 
-/** 경미한 경보: 실패해도 사용자 피드백만 빠지는 곳. 알아는 두되 push를 막지 않는다. */
+/** 경미한 경보: 알아는 두되 push를 막지 않는다 (피드백만 빠지는 실패, 알리고 다시 던지는 실패, 일부러 기다리지 않는 호출 등). */
 function formatMinor({ file, assessment }: FileAlarm): string {
   return `   · ${file}:${assessment.site.startLine}  ${assessment.failureScenario}`;
 }
