@@ -3,7 +3,7 @@
 <sub>[English](../../guide/commands.md) · **한국어**</sub>
 
 ```
-mangbo init   [--model=<이름>] [--uninstall]
+mangbo init   [--model=<이름>] [--uninstall] [--github]
 mangbo review [--base=<브랜치>] [--model=<이름>] [--keep-model]
 mangbo pr     <번호> [--post] [--model=<이름>]
 ```
@@ -21,15 +21,26 @@ Ollama와 모델을 확인하고, `git push` 직전에 순찰하는 pre-push 훅
 mangbo init
 mangbo init --model=qwen3:14b
 mangbo init --uninstall
+mangbo init --github     # 대신 PR마다 리뷰 (아래)
 ```
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
 | `--model` | `qwen3.5:9b` | 확인할 모델. 기본값이 아니면 훅 명령에도 기록됩니다 |
 | `--uninstall` | | 망보가 설치한 훅만 지웁니다 |
+| `--github` | | 훅 대신, PR마다 리뷰하는 GitHub Actions 워크플로를 씁니다 |
 
 - 비교 기준은 `origin/HEAD`가 가리키는 브랜치(보통 `origin/main`)로 정해집니다.
 - 이미 다른 pre-push 훅이 있거나 `core.hooksPath`를 다른 도구가 관리하면 덮어쓰지 않고, 직접 넣을 명령을 출력합니다.
+
+### `--github`: PR마다 리뷰
+
+`.github/workflows/mangbo.yml`을 씁니다. draft가 아닌 PR을 열거나, 커밋을 올리거나, 다시 열 때마다 `mangbo pr <번호> --post`가 돌아 PR 코멘트로 보고를 남기고, 다음 커밋 때 그 코멘트를 고칩니다. 크리티컬 경보가 있으면 체크가 실패합니다.
+
+- 망보는 로컬 모델이 필요해서 **`mangbo` 라벨의 self-hosted 러너**(Ollama가 있는 머신)에서 돕니다. 러너 등록 순서는 망보가 출력해 줍니다.
+- 타입을 얻으려고 먼저 의존성을 설치합니다. lockfile에 맞는 명령(npm, pnpm, yarn)을 쓰고 설치 스크립트는 돌리지 않습니다.
+- 보고 언어는 `init`을 실행한 언어를 따릅니다.
+- `.github/workflows/mangbo.yml`이 이미 있고 망보가 쓴 파일이 아니면 건드리지 않습니다.
 
 **종료 코드**: 항상 `0`.
 

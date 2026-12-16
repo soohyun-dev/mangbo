@@ -8,6 +8,7 @@ import { parseUnifiedDiff } from "../src/diff.ts";
 import { readConfig } from "../src/config.ts";
 import { systemLanguage } from "../src/messages.ts";
 import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
+import { installCommand, planWorkflow, WORKFLOW_MARKER, workflowYaml } from "../src/workflow.ts";
 import { recordPatrol } from "../src/streak.ts";
 import { blobLink, COMMENT_MARKER, formatMarkdown } from "../src/markdown.ts";
 import { blocksPush, breakLocation, type BurrowBreak, type FileAlarm, formatReport, groupBreaksByCause } from "../src/report.ts";
@@ -333,5 +334,44 @@ describe("영어 보고", () => {
     assert.equal(systemLanguage({ LANG: "ko_KR.UTF-8" }), "ko");
     assert.equal(systemLanguage({ LANG: "en_US.UTF-8" }), "en");
     assert.equal(systemLanguage({ LC_ALL: "ko_KR.UTF-8", LANG: "en_US.UTF-8" }), "ko");
+  });
+});
+
+describe("mangbo init --github: PR 순찰 워크플로", () => {
+  it("self-hosted mangbo 러너에서 PR마다 돌고, 결과를 코멘트로 남긴다", () => {
+    const yaml = workflowYaml("npm ci --ignore-scripts --no-audit --no-fund", "ko");
+    assert.ok(yaml.startsWith(WORKFLOW_MARKER));
+    assert.match(yaml, /runs-on: \[self-hosted, mangbo\]/);
+    assert.match(yaml, /pull-requests: write/);
+    assert.match(yaml, /- run: npm ci --ignore-scripts/);
+    assert.match(yaml, /npx --yes mangbo@latest pr \$\{\{ github\.event\.pull_request\.number \}\} --post --lang=ko/);
+    assert.match(yaml, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  });
+
+  it("package.json이 없으면 설치 단계를 넣지 않는다", () => {
+    assert.doesNotMatch(workflowYaml(undefined, "en"), /install|npm ci/);
+  });
+
+  it("lockfile에 맞는 설치 명령을 고른다", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mangbo-wf-"));
+    try {
+      assert.equal(installCommand(dir), undefined);
+      writeFileSync(join(dir, "package.json"), "{}");
+      assert.match(installCommand(dir)!, /^npm install/);
+      writeFileSync(join(dir, "package-lock.json"), "{}");
+      assert.match(installCommand(dir)!, /^npm ci/);
+      writeFileSync(join(dir, "yarn.lock"), "");
+      assert.match(installCommand(dir)!, /^corepack yarn/);
+      writeFileSync(join(dir, "pnpm-lock.yaml"), "");
+      assert.match(installCommand(dir)!, /^corepack pnpm install --frozen-lockfile --ignore-scripts/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("망보가 쓴 파일만 새로 쓰고, 다른 워크플로는 덮어쓰지 않는다", () => {
+    assert.deepEqual(planWorkflow("/r/w.yml", undefined), { action: "write", path: "/r/w.yml", updated: false });
+    assert.deepEqual(planWorkflow("/r/w.yml", `${WORKFLOW_MARKER}\nname: mangbo\n`), { action: "write", path: "/r/w.yml", updated: true });
+    assert.deepEqual(planWorkflow("/r/w.yml", "name: deploy\n"), { action: "skip", path: "/r/w.yml" });
   });
 });

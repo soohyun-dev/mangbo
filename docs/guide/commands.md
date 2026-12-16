@@ -3,7 +3,7 @@
 <sub>**English** · [한국어](../ko/guide/commands.md)</sub>
 
 ```
-mangbo init   [--model=<name>] [--uninstall]
+mangbo init   [--model=<name>] [--uninstall] [--github]
 mangbo review [--base=<branch>] [--model=<name>] [--keep-model]
 mangbo pr     <number> [--post] [--model=<name>]
 mangbo --version
@@ -22,15 +22,26 @@ Checks Ollama and the model, and installs a pre-push hook that patrols right bef
 mangbo init
 mangbo init --model=qwen3:14b
 mangbo init --uninstall
+mangbo init --github     # review every pull request instead (see below)
 ```
 
 | Option | Default | Description |
 |---|---|---|
 | `--model` | `qwen3.5:9b` | Model to check. If it is not the default, it is also written into the hook command |
 | `--uninstall` | | Removes only the hook Mangbo installed |
+| `--github` | | Writes a GitHub Actions workflow that reviews every PR, instead of the hook |
 
 - The comparison base is the branch `origin/HEAD` points to (usually `origin/main`).
 - If a different pre-push hook already exists, or another tool manages `core.hooksPath`, Mangbo does not overwrite it and prints the command to add yourself.
+
+### `--github`: review every pull request
+
+Writes `.github/workflows/mangbo.yml`. On every non-draft PR (opened, new commits, reopened) it runs `mangbo pr <number> --post`, so the report is posted as a PR comment and updated on later pushes. A critical alarm fails the check.
+
+- It runs on a **self-hosted runner labeled `mangbo`**, a machine with Ollama, because Mangbo needs the local model. Mangbo prints the steps to register one.
+- Dependencies are installed first for their types, with the command that matches the lockfile (npm, pnpm or yarn) and without install scripts.
+- The report uses the language you ran `init` with.
+- If `.github/workflows/mangbo.yml` exists and Mangbo did not write it, it is left alone.
 
 **Exit code**: always `0`.
 

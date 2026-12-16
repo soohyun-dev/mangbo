@@ -2,6 +2,7 @@
 /**
  * 망보 CLI
  *   mangbo init [--model=qwen3.5:9b] [--uninstall]   Ollama·모델 확인, push 전 훅 설치
+ *   mangbo init --github                              PR마다 망보를 돌리는 GitHub Actions 워크플로 작성
  *   mangbo review [--base=main] [--model=qwen3.5:9b] [--keep-model]
  *   mangbo pr <번호> [--post] [--model=qwen3.5:9b]      GitHub PR을 순찰하고, --post면 코멘트로 게시
  * 모든 명령은 --lang=en|ko 로 보고 언어를 고를 수 있다 (기본: 설정 → 시스템 언어)
@@ -14,6 +15,7 @@ import { repositoryRoot } from "./diff.ts";
 import { type MangboConfig, readConfig } from "./config.ts";
 import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
+import { installWorkflow, RUNNER_LABEL, WORKFLOW_PATH } from "./workflow.ts";
 import { relaunchWithLargerHeap } from "./heap.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
 import { activeRules, loadPluginRules, PluginError } from "./plugins.ts";
@@ -119,7 +121,9 @@ async function checkModel(model: string, text: Messages): Promise<boolean> {
 
 async function runInit(args: string[]): Promise<number> {
   const repoRoot = repositoryRoot(process.cwd());
-  const text = messages(languageFor(args, readConfig(repoRoot)));
+  const language = languageFor(args, readConfig(repoRoot));
+  const text = messages(language);
+  if (args.includes("--github")) return initGitHub(repoRoot, args, language);
   if (args.includes("--uninstall")) {
     console.log(uninstallHook(repoRoot) ? text.hookRemoved : text.noHook);
     return 0;
@@ -138,6 +142,21 @@ async function runInit(args: string[]): Promise<number> {
     console.log(plan.reason === "hooks-path" ? text.hookSkippedHooksPath(plan.hooksPath) : text.hookSkippedExisting);
     console.log(text.hookManual(command));
   }
+  if (!ready) console.log(text.modelNotReady);
+  return 0;
+}
+
+/** mangbo init --github: PR마다 망보를 돌리는 워크플로를 쓰고, 러너 준비를 안내한다. 훅은 설치하지 않는다 */
+async function initGitHub(repoRoot: string, args: string[], language: Language): Promise<number> {
+  const text = messages(language);
+  const ready = await checkModel(flag(args, "model") ?? DEFAULT_MODEL, text);
+  const plan = installWorkflow(repoRoot, language);
+  if (plan.action === "skip") {
+    console.log(text.workflowSkipped(WORKFLOW_PATH));
+    return 0;
+  }
+  console.log(text.workflowWritten(WORKFLOW_PATH, plan.updated));
+  console.log(text.workflowNextSteps(RUNNER_LABEL));
   if (!ready) console.log(text.modelNotReady);
   return 0;
 }

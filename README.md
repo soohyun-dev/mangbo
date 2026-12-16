@@ -107,7 +107,11 @@ Every rule, with what makes it stay quiet, is in [Alarms](docs/guide/alarms.md).
 
 ## Review every pull request
 
-Mangbo needs your local model, so run it on a machine that has Ollama, registered as a [self-hosted GitHub Actions runner](https://docs.github.com/actions/hosting-your-own-runners) with the label `mangbo`. Then add this workflow:
+```sh
+npx mangbo init --github   # writes .github/workflows/mangbo.yml and prints the remaining steps
+```
+
+Mangbo needs your local model, so the workflow runs on a machine that has Ollama, registered as a [self-hosted GitHub Actions runner](https://docs.github.com/actions/hosting-your-own-runners) with the label `mangbo`. The workflow it writes looks like this:
 
 ```yaml
 # .github/workflows/mangbo.yml
