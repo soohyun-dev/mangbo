@@ -3,6 +3,7 @@ import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 import { assessSource } from "../../core/src/assess.ts";
 import { narrateInKorean } from "../../core/src/narrate.ts";
+import type { VerdictCache } from "../../core/src/verdictCache.ts";
 import { diskReader, findRouteBreaks } from "../../detectors/src/burrow/routeLinks.ts";
 import { type Flow, findFlowBreaks } from "../../detectors/src/burrow/flows.ts";
 import { findPairBreaks } from "../../detectors/src/burrow/pairBreaks.ts";
@@ -36,6 +37,8 @@ export interface ReviewOptions {
   flows?: Flow[];
   /** 보고 언어. 기본 한국어 */
   language?: Language;
+  /** 모델 판정 캐시. 없으면 매번 묻는다 */
+  cache?: VerdictCache;
 }
 
 const REVIEWABLE = /\.(ts|tsx|js|jsx)$/;
@@ -324,6 +327,7 @@ async function reviewProject(
         votes: 3,
         challenges: 0,
         temperature: 0.6,
+        cache: options.cache,
         rules: options.rules,
         language,
         useDetectors: true,
@@ -336,7 +340,7 @@ async function reviewProject(
     elapsedMs += assessments.reduce((sum, assessment) => sum + assessment.elapsedMs, 0);
     for (const assessment of assessments.filter((candidate) => candidate.confirmed)) {
       // 모델은 영어로 설명한다. 한국어 보고일 때만 다듬는다
-      const report = language === "ko" ? await narrateInKorean(assessment.failureScenario, options.model) : assessment.failureScenario;
+      const report = language === "ko" ? await narrateInKorean(assessment.failureScenario, options.model, options.cache) : assessment.failureScenario;
       alarms.push({ file, assessment: { ...assessment, failureScenario: report } });
     }
   }

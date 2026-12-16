@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
 import type { Language, Rule } from "../../detectors/src/index.ts";
 import { changedLinesSince, repositoryRoot } from "./diff.ts";
+import { diskCache, type VerdictCache } from "../../core/src/verdictCache.ts";
 import { type MangboConfig, readConfig } from "./config.ts";
 import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
@@ -58,6 +59,12 @@ async function rulesFor(repoRoot: string, config: MangboConfig, language: Langua
   }
 }
 
+/** 판정 캐시: `--no-cache`나 MANGBO_NO_CACHE=1이면 끈다 */
+function verdictCache(args: string[]): VerdictCache | undefined {
+  if (args.includes("--no-cache") || process.env.MANGBO_NO_CACHE === "1") return undefined;
+  return diskCache();
+}
+
 async function runReview(args: string[]): Promise<number> {
   const repoRoot = repositoryRoot(process.cwd());
   const config = readConfig(repoRoot);
@@ -68,7 +75,7 @@ async function runReview(args: string[]): Promise<number> {
   try {
     const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
     const rules = await rulesFor(repoRoot, config, language);
-    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, language });
+    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, language, cache: verdictCache(args) });
     const blocked = blocksPush(summary);
     // 무경보 연속 기록은 실제 push 전 순찰만 센다
     const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
@@ -183,7 +190,7 @@ async function runPullRequest(args: string[]): Promise<number> {
   try {
     const prConfig = readConfig(checkout.dir);
     const rules = await rulesFor(checkout.dir, prConfig, language);
-    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, language });
+    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, language, cache: verdictCache(args) });
     const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), { language, persona: config.persona });
     // 크리티컬 경보가 있으면 1: CI에서 PR 체크가 실패한다 (push 전 훅과 같은 기준)
     const exitCode = blocksPush(summary) ? 1 : 0;

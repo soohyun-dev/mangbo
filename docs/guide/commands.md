@@ -4,7 +4,7 @@
 
 ```
 mangbo init   [--model=<name>] [--uninstall] [--github]
-mangbo review [--base=<branch>] [--model=<name>] [--keep-model]
+mangbo review [--base=<branch>] [--model=<name>] [--keep-model] [--no-cache]
 mangbo pr     <number> [--post] [--model=<name>]
 mangbo --version
 ```
@@ -61,11 +61,14 @@ mangbo review --base=origin/develop
 | `--base` | `main` | Branch or commit to compare with. Changes since the merge-base of the two are checked |
 | `--model` | `qwen3.5:9b` | Ollama model used for verdicts and explanations |
 | `--keep-model` | | Keep the model in memory after the patrol. Faster for back-to-back runs |
+| `--no-cache` | | Ask the model again even for a spot it has already judged (see below) |
 
 What gets patrolled:
 
 - **Alarm rules** look only at spots that overlap lines added or changed in this change. Code that was already there is never flagged.
 - **Burrow Map** compares the whole project before and after the change to find what this change newly broke. See [Burrow Map](burrow-map.md).
+
+**Verdict cache.** A model verdict is kept in `~/.cache/mangbo/verdicts` (or `$XDG_CACHE_HOME/mangbo/verdicts`), keyed by the whole question: the prompts, model, settings, the spot, and the full text of the file. When you push again and a file has not changed, its spots are not asked again, and the same code always gets the same verdict. Change one character of the file, or the model, and it is a new question. Entries unused for 30 days are removed. Turn it off with `--no-cache` or `MANGBO_NO_CACHE=1`.
 
 **Exit codes**
 
@@ -90,6 +93,7 @@ mangbo pr 42 --post    # post it as a PR comment
 |---|---|
 | `--post` | Post the report as a PR comment. Running it again updates Mangbo's existing comment instead of adding a new one. Critical alarms are also put on the changed lines as review comments |
 | `--model` | Model to use |
+| `--no-cache` | Ask the model again even for a spot it has already judged |
 
 - The PR branch is checked out into a temporary folder (a git worktree), patrolled, then removed. Your working tree and branch are untouched.
 - The base is the PR's target branch. The config and rule plugins come from the PR branch.
