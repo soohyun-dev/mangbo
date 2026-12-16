@@ -28,7 +28,6 @@ export interface Messages {
   plainTotal: (count: number) => string;
 
   markdownTitle: string;
-  markdownFooter: string;
 
   usage: (base: string, model: string) => string;
   pluginFallback: (reason: string) => string;
@@ -73,7 +72,6 @@ const ko: Messages = {
   plainTotal: (count) => (count > 0 ? `크리티컬 ${count}건.` : "크리티컬 없음."),
 
   markdownTitle: "### 망보 순찰 보고",
-  markdownFooter: "<sub>로컬 모델로 순찰했습니다. 코드는 이 머신 밖으로 나가지 않았습니다.</sub>",
 
   usage: (base, model) => `사용:
   mangbo init [--model=${model}] [--uninstall]
@@ -122,7 +120,6 @@ const en: Messages = {
   plainTotal: (count) => (count > 0 ? `${count} critical.` : "No critical issues."),
 
   markdownTitle: "### Mangbo patrol report",
-  markdownFooter: "<sub>Reviewed by a local model. The code never left this machine.</sub>",
 
   usage: (base, model) => `Usage:
   mangbo init [--model=${model}] [--uninstall]
