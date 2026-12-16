@@ -45,6 +45,8 @@ export interface Messages {
   workflowWritten: (path: string, updated: boolean) => string;
   workflowSkipped: (path: string) => string;
   workflowNextSteps: (label: string) => string;
+  hostedNextSteps: string;
+  postFailed: (reason: string) => string;
   noHook: string;
   hookInstalled: (path: string) => string;
   hookScope: (base: string) => string;
@@ -86,7 +88,7 @@ const ko: Messages = {
   stateAlt: { alert: "경보를 외치는 망보", warning: "쌍안경으로 살피는 망보", safe: "엄지를 든 망보" },
 
   usage: (base, model) => `사용:
-  mangbo init [--model=${model}] [--uninstall] [--github]
+  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
   mangbo review [--base=${base}] [--model=${model}] [--keep-model] [--no-cache] [--no-model]
   mangbo pr <번호> [--post] [--model=${model}] [--no-cache] [--no-model]`,
   pluginFallback: (reason) => `⚠️  규칙 플러그인: ${reason}. 기본 규칙으로 순찰한다.`,
@@ -109,6 +111,10 @@ const ko: Messages = {
       ./svc.sh install && ./svc.sh start   (로그인하면 러너가 저절로 켜진다)
    3. 그 머신에서 Ollama를 켜 둔다. 로그인 항목에 넣어 두면 편하다.
    그 뒤로 PR을 열거나 커밋을 올릴 때마다 망보가 PR에 보초 일지를 남긴다. 크리티컬 경보가 있으면 체크가 실패한다.`,
+  hostedNextSteps: `   남은 준비: 이 파일을 커밋해서 기본 브랜치에 올리면 끝이다.
+   GitHub 기본 러너에서 모델 없이 돈다: 흐름 점검과 구조로 확정하는 점검은 모두 하고, 모델이 필요한 지점은 "확인하지 못함"으로 남긴다.
+   모델까지 쓰려면 Ollama가 있는 머신을 러너로 두고 mangbo init --github를 쓴다.`,
+  postFailed: (reason) => `⚠️  PR에 코멘트를 남기지 못했다 (${reason}). 포크에서 온 PR은 토큰이 읽기 전용이다. 보고는 위에 있다.`,
   noHook: "망보가 설치한 훅이 없다.",
   hookInstalled: (path) => `✅ push 전 순찰 훅 설치: ${path}`,
   hookScope: (base) => `   기준 브랜치 ${base}에서 바뀐 줄만 본다. 한 번 건너뛰기: MANGBO_SKIP=1 git push`,
@@ -151,7 +157,7 @@ const en: Messages = {
   stateAlt: { alert: "Mangbo sounding the alarm", warning: "Mangbo looking closer through binoculars", safe: "Mangbo giving a thumbs up" },
 
   usage: (base, model) => `Usage:
-  mangbo init [--model=${model}] [--uninstall] [--github]
+  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
   mangbo review [--base=${base}] [--model=${model}] [--keep-model] [--no-cache] [--no-model]
   mangbo pr <number> [--post] [--model=${model}] [--no-cache] [--no-model]`,
   pluginFallback: (reason) => `⚠️  Rule plugin: ${reason}. Patrolling with the built-in rules.`,
@@ -174,6 +180,10 @@ const en: Messages = {
       ./svc.sh install && ./svc.sh start   (the runner starts on login)
    3. Keep Ollama running on that machine. Adding it to the login items helps.
    From then on, every PR you open or push to gets Mangbo's report as a comment. A critical alarm fails the check.`,
+  hostedNextSteps: `   What's left: commit this file to the default branch. That's it.
+   It runs on a GitHub-hosted runner without a model: the Burrow Map and every structure-based check run, and spots that need the model are listed as not checked.
+   To use the model too, keep a machine with Ollama as a runner and use mangbo init --github.`,
+  postFailed: (reason) => `⚠️  Could not post to the PR (${reason}). Pull requests from forks get a read-only token. The report is above.`,
   noHook: "No hook installed by Mangbo.",
   hookInstalled: (path) => `✅ Installed the pre-push patrol hook: ${path}`,
   hookScope: (base) => `   Only lines changed since ${base} are checked. Skip once: MANGBO_SKIP=1 git push`,

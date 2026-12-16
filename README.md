@@ -108,10 +108,13 @@ Every rule, with what makes it stay quiet, is in [Alarms](docs/guide/alarms.md).
 ## Review every pull request
 
 ```sh
-npx mangbo init --github   # writes .github/workflows/mangbo.yml and prints the remaining steps
+npx mangbo init --github --hosted   # no setup: GitHub-hosted runner, no model
+npx mangbo init --github            # full review: your machine with Ollama as the runner
 ```
 
-Mangbo needs your local model, so the workflow runs on a machine that has Ollama, registered as a [self-hosted GitHub Actions runner](https://docs.github.com/actions/hosting-your-own-runners) with the label `mangbo`. The workflow it writes looks like this:
+**`--hosted`** runs on GitHub's own runners without a model. Commit the file and you are done: the Burrow Map and every structure-based check run on each PR, and spots that need the model are listed as not checked.
+
+For the full review, the workflow runs on a machine that has Ollama, registered as a [self-hosted GitHub Actions runner](https://docs.github.com/actions/hosting-your-own-runners) with the label `mangbo`. The workflow it writes looks like this:
 
 ```yaml
 # .github/workflows/mangbo.yml

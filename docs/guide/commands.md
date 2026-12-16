@@ -3,7 +3,7 @@
 <sub>**English** · [한국어](../ko/guide/commands.md)</sub>
 
 ```
-mangbo init   [--model=<name>] [--uninstall] [--github]
+mangbo init   [--model=<name>] [--uninstall] [--github [--hosted]]
 mangbo review [--base=<branch>] [--model=<name>] [--keep-model] [--no-cache]
 mangbo pr     <number> [--post] [--model=<name>]
 mangbo --version
@@ -39,6 +39,8 @@ mangbo init --github     # review every pull request instead (see below)
 Writes `.github/workflows/mangbo.yml`. On every non-draft PR (opened, new commits, reopened) it runs `mangbo pr <number> --post`, so the report is posted as a PR comment and updated on later pushes. A critical alarm fails the check.
 
 - It runs on a **self-hosted runner labeled `mangbo`**, a machine with Ollama, because Mangbo needs the local model. Mangbo prints the steps to register one.
+- **`--github --hosted`** runs on `ubuntu-latest` instead, with `--no-model`: nothing to set up, the Burrow Map and every structure-based check, and spots that need the model listed as not checked.
+- A pull request from a fork gets a read-only token, so the comment can't be posted; the report is printed in the job log and the check still follows the alarms.
 - Dependencies are installed first for their types, with the command that matches the lockfile (npm, pnpm or yarn) and without install scripts.
 - The report uses the language you ran `init` with.
 - If `.github/workflows/mangbo.yml` exists and Mangbo did not write it, it is left alone.
