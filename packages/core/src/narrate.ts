@@ -1,4 +1,5 @@
 import { chatJson, InvalidModelOutputError } from "../../runtime/src/ollama.ts";
+import { cacheKey, type VerdictCache } from "./verdictCache.ts";
 
 /**
  * 망보의 무전 보고: 확정된 경보 설명(모델이 영어로 쓴 실패 시나리오)을 짧은 한국어 한 문장으로 다듬는다.
@@ -63,8 +64,18 @@ async function narrateOnce(scenario: string, model: string, temperature: number)
 }
 
 /** 한국어 한 문장으로. 쓸 만한 문장이 안 나오면 다시 묻고, 끝내 안 되면 원문을 쓴다 */
-export async function narrateInKorean(scenario: string, model: string): Promise<string> {
+export async function narrateInKorean(scenario: string, model: string, cache?: VerdictCache): Promise<string> {
   if (HANGUL.test(scenario)) return scenario;
+  if (!cache) return narrateNow(scenario, model);
+  const key = cacheKey("narrate", model, scenario);
+  const cached = cache.get<string>(key);
+  if (cached) return cached;
+  const report = await narrateNow(scenario, model);
+  if (report !== scenario) cache.set(key, report);
+  return report;
+}
+
+async function narrateNow(scenario: string, model: string): Promise<string> {
   try {
     for (const temperature of ATTEMPT_TEMPERATURES) {
       const report = await narrateOnce(scenario, model, temperature);

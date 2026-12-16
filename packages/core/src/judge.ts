@@ -1,5 +1,6 @@
 import { chatJson, InvalidModelOutputError } from "../../runtime/src/ollama.ts";
 import type { Candidate } from "./finding.ts";
+import { cacheKey, type VerdictCache } from "./verdictCache.ts";
 
 export interface JudgeOptions {
   model: string;
@@ -8,6 +9,8 @@ export interface JudgeOptions {
   /** 확정 뒤 반박을 시도하는 횟수. 한 번이라도 반박되면 기각한다. 0이면 반박 단계를 건너뛴다. */
   challenges: number;
   temperature: number;
+  /** 같은 질문의 판정을 다시 쓴다. 없으면 매번 묻는다 (측정은 캐시 없이) */
+  cache?: VerdictCache;
 }
 
 export interface JudgeResult {
@@ -194,11 +197,19 @@ Claim: ${failureScenario}`;
  * 만장일치 투표로 확정하고, 반박 단계까지 버틴 지적만 경보로 인정한다.
  * 무효 출력(폭주·잘림·시간 초과)은 기각으로 센다: 근거 없는 경보보다 침묵이 낫다.
  */
-export async function judge(
-  candidate: Candidate,
-  code: string,
-  options: JudgeOptions,
-): Promise<JudgeResult> {
+export async function judge(candidate: Candidate, code: string, options: JudgeOptions): Promise<JudgeResult> {
+  const { cache } = options;
+  if (!cache) return judgeNow(candidate, code, options);
+  const key = cacheKey("judge", JUDGE_PROMPT, CHALLENGE_PROMPT, options.model, options.votes, options.challenges, options.temperature, candidate, code);
+  const cached = cache.get<JudgeResult>(key);
+  if (cached) return { ...cached, elapsedMs: 0 };
+  const result = await judgeNow(candidate, code, options);
+  // 무효 출력(시간 초과 등)은 한 번의 사고일 수 있다: 다음에 다시 묻는다
+  if (!result.invalidOutput) cache.set(key, result);
+  return result;
+}
+
+async function judgeNow(candidate: Candidate, code: string, options: JudgeOptions): Promise<JudgeResult> {
   const clock: Clock = { elapsedMs: 0 };
   const rejected = (votesCast: number, extra: Partial<JudgeResult> = {}): JudgeResult => ({
     confirmed: false,
