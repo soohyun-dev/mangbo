@@ -135,3 +135,36 @@ describe("review: ignore 경로", () => {
     assert.deepEqual(summary.burrowBreaks.map((item) => item.file), ["src/page.ts"]);
   });
 });
+
+describe("review: 모델 없이 순찰", () => {
+  const LOADER = `async function loadUser(id: string) {
+  const response = await fetch("/api/users/" + id);
+  return response.json();
+}
+export function show(id: string, render: (user: unknown) => void) {
+  loadUser(id).then((user) => render(user));
+}
+`;
+  const NAVIGATION = `import { redirect } from "next/navigation";
+export async function save() {
+  try {
+    await fetch("/api/save");
+    redirect("/done");
+  } catch {
+    return { error: "failed" };
+  }
+}
+`;
+
+  it("모델이 필요한 지점은 묻지 않고 세어 알리고, 구조로 확정하는 경보는 그대로 낸다", async () => {
+    const dir = repo(
+      { "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, lib: ["dom", "esnext"] } }), "src/user.ts": "export {};\n", "app/actions.ts": "export {};\n" },
+      { "src/user.ts": LOADER, "app/actions.ts": NAVIGATION },
+    );
+    // 모델 주소가 닿지 않는 곳이어도 묻지 않으니 실패하지 않는다
+    const summary = await review({ cwd: dir, base: "main", model: "unused", language: "en", offline: true });
+    assert.deepEqual(summary.alarms.map((alarm) => alarm.assessment.site.ruleId), ["swallowed-navigation"]);
+    assert.equal(summary.notices?.length, 1);
+    assert.match(summary.notices![0], /Patrolled without a model: 1 spot needs/);
+  });
+});

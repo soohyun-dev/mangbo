@@ -40,6 +40,8 @@ export interface ReviewOptions {
   language?: Language;
   /** 순찰하지 않을 경로 패턴 */
   ignore?: string[];
+  /** 모델 없이 순찰: 결정론 탐지기와 흐름 점검만. 모델이 필요한 지점은 세기만 한다 */
+  offline?: boolean;
   /** 모델 판정 캐시. 없으면 매번 묻는다 */
   cache?: VerdictCache;
 }
@@ -258,6 +260,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   const alarms: FileAlarm[] = [];
   let siteCount = 0;
   let elapsedMs = 0;
+  let unasked = 0;
 
   const burrow: BurrowFindings = { breaks: [], notices: [] };
   const flows = options.flows ?? [];
@@ -268,6 +271,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     const found = await reviewProject(projects, config, projectFiles, options, language);
     alarms.push(...found.alarms);
     siteCount += found.siteCount;
+    unasked += found.unasked;
     elapsedMs += found.elapsedMs;
     const breaks = typedBreaks(projects, config, options.base, changedFiles, flows, language);
     burrow.breaks.push(...breaks.breaks);
@@ -276,6 +280,17 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   }
   if (changedFiles.length > 0) burrow.breaks.push(...routeBreaks(root, options.base, changedFiles, language));
   burrow.notices.push(...matcherNotices(root, options.base, changedFiles, language));
+  if (unasked > 0) {
+    burrow.notices.push(
+      inLanguage(
+        {
+          en: `Patrolled without a model: ${unasked} ${unasked === 1 ? "spot needs" : "spots need"} the model's verdict and ${unasked === 1 ? "was" : "were"} not checked. Structure-based checks and the Burrow Map ran as usual.`,
+          ko: `모델 없이 순찰했다: 모델 판정이 필요한 지점 ${unasked}곳은 확인하지 못했다. 구조로 확정하는 점검과 흐름 점검은 그대로 했다.`,
+        },
+        language,
+      ),
+    );
+  }
   const burrowBreaks = burrow.breaks.filter((item) => !ignored(item.file) && !breakIgnored(root, item));
 
   const changedLineCount = files.reduce(
@@ -301,6 +316,7 @@ function breakIgnored(root: string, item: BurrowBreak): boolean {
 }
 
 interface ProjectReview {
+  unasked: number;
   alarms: FileAlarm[];
   siteCount: number;
   elapsedMs: number;
@@ -318,6 +334,7 @@ async function reviewProject(
   const alarms: FileAlarm[] = [];
   let siteCount = 0;
   let elapsedMs = 0;
+  let unasked = 0;
   for (const [file, ranges] of files) {
     const path = join(root, file);
     // 바뀐 파일에서 부르는 함수의 정의를 다른 파일까지 따라가기 위한 프로젝트 Program
@@ -332,6 +349,8 @@ async function reviewProject(
         challenges: 0,
         temperature: 0.6,
         cache: options.cache,
+        askModel: !options.offline,
+        onUnasked: () => unasked++,
         rules: options.rules,
         language,
         useDetectors: true,
@@ -344,9 +363,9 @@ async function reviewProject(
     elapsedMs += assessments.reduce((sum, assessment) => sum + assessment.elapsedMs, 0);
     for (const assessment of assessments.filter((candidate) => candidate.confirmed)) {
       // 모델은 영어로 설명한다. 한국어 보고일 때만 다듬는다
-      const report = language === "ko" ? await narrateInKorean(assessment.failureScenario, options.model, options.cache) : assessment.failureScenario;
+      const report = language === "ko" && !options.offline ? await narrateInKorean(assessment.failureScenario, options.model, options.cache) : assessment.failureScenario;
       alarms.push({ file, assessment: { ...assessment, failureScenario: report } });
     }
   }
-  return { alarms, siteCount, elapsedMs };
+  return { alarms, siteCount, elapsedMs, unasked };
 }

@@ -198,6 +198,12 @@ Silence it where it is: `// mangbo-ignore` at the end of the line, or `// mangbo
 </details>
 
 <details>
+<summary><strong>What if I don't have Ollama, or a GPU?</strong></summary>
+
+Mangbo still patrols. Without a model (`--no-model`, Ollama not running, or the model not pulled) it runs everything that is decided by structure: the Burrow Map, `swallowed-navigation`, and every spot a detector can settle. Spots that need the model's verdict are counted and listed as not checked, never guessed. Point at Ollama on another machine with `OLLAMA_HOST`, as with Ollama itself.
+</details>
+
+<details>
 <summary><strong>Can I use a different model?</strong></summary>
 
 Yes, any Ollama model: `--model=<name>` or `"model"` in the config file. Bigger models catch a little more and raise more false alarms. The comparison is in [Accuracy](docs/ACCURACY.md#model-comparison).

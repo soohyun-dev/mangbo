@@ -26,7 +26,22 @@ export class ModelUnavailableError extends Error {
   }
 }
 
-const DEFAULT_BASE_URL = "http://localhost:11434";
+/**
+ * Ollama 주소. Ollama와 같은 OLLAMA_HOST 환경변수를 따른다 ("127.0.0.1:11434", "http://gpu-box:11434", "0.0.0.0").
+ * 없으면 이 머신의 기본 포트.
+ */
+export function ollamaBaseUrl(host = process.env.OLLAMA_HOST): string {
+  const value = host?.trim();
+  if (!value) return "http://localhost:11434";
+  const withScheme = /^https?:\/\//.test(value) ? value : `http://${value}`;
+  const url = new URL(withScheme);
+  // 서버가 듣는 주소(0.0.0.0)는 접속할 주소가 아니다
+  if (url.hostname === "0.0.0.0") url.hostname = "localhost";
+  if (!url.port && !/^https?:\/\/[^/]+:\d+/.test(withScheme)) url.port = url.protocol === "https:" ? "" : "11434";
+  return url.toString().replace(/\/$/, "");
+}
+
+const DEFAULT_BASE_URL = ollamaBaseUrl();
 const DEFAULT_CONTEXT_TOKENS = 8192;
 /** 판정 하나에 필요한 출력은 100토큰 안팎이다. 이를 넘으면 폭주로 본다. */
 const MAX_OUTPUT_TOKENS = 512;
