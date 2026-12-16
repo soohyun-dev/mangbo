@@ -107,7 +107,11 @@ git push                   # 순찰
 
 ## PR마다 자동 리뷰
 
-망보는 로컬 모델이 필요합니다. 그래서 Ollama가 있는 머신을 `mangbo` 라벨의 [self-hosted GitHub Actions 러너](https://docs.github.com/actions/hosting-your-own-runners)로 등록하고, 아래 워크플로를 넣습니다.
+```sh
+npx mangbo init --github   # .github/workflows/mangbo.yml을 쓰고 남은 준비를 알려 줌
+```
+
+망보는 로컬 모델이 필요해서, 워크플로는 Ollama가 있는 머신에서 돕니다. 그 머신을 `mangbo` 라벨의 [self-hosted GitHub Actions 러너](https://docs.github.com/actions/hosting-your-own-runners)로 등록하면 됩니다. 만들어지는 워크플로는 이렇습니다.
 
 ```yaml
 # .github/workflows/mangbo.yml
