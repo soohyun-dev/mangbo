@@ -11,13 +11,14 @@
 import { fileURLToPath } from "node:url";
 import { installedModels, ModelUnavailableError, unloadModel } from "../../runtime/src/ollama.ts";
 import type { Language, Rule } from "../../detectors/src/index.ts";
-import { repositoryRoot } from "./diff.ts";
+import { changedLinesSince, repositoryRoot } from "./diff.ts";
 import { type MangboConfig, readConfig } from "./config.ts";
 import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { installWorkflow, RUNNER_LABEL, WORKFLOW_PATH } from "./workflow.ts";
 import { relaunchWithLargerHeap } from "./heap.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
+import { inlineComments, postInlineComments } from "./inline.ts";
 import { activeRules, loadPluginRules, PluginError } from "./plugins.ts";
 import { checkoutPullRequest, postReport, pullRequestInfo } from "./pullRequest.ts";
 import { blocksPush, formatReport } from "./report.ts";
@@ -163,7 +164,8 @@ async function initGitHub(repoRoot: string, args: string[], language: Language):
 
 /**
  * GitHub PR 순찰: PR 브랜치를 임시 폴더에 꺼내 머지 대상 브랜치와 비교한다.
- * 기본은 마크다운 보고를 출력만 한다. --post면 PR 코멘트로 게시한다(이미 있으면 갱신).
+ * 기본은 마크다운 보고를 출력만 한다. --post면 PR 코멘트로 게시하고(이미 있으면 갱신), 크리티컬 경보는 바뀐 줄에 줄 코멘트로도 단다.
+ * 크리티컬 경보가 있으면 1로 끝난다.
  */
 async function runPullRequest(args: string[]): Promise<number> {
   const number = Number(args.find((arg) => !arg.startsWith("--")));
@@ -183,13 +185,17 @@ async function runPullRequest(args: string[]): Promise<number> {
     const rules = await rulesFor(checkout.dir, prConfig, language);
     const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, language });
     const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), { language, persona: config.persona });
+    // 크리티컬 경보가 있으면 1: CI에서 PR 체크가 실패한다 (push 전 훅과 같은 기준)
+    const exitCode = blocksPush(summary) ? 1 : 0;
     if (!args.includes("--post")) {
       console.log(body);
-      return 0;
+      return exitCode;
     }
     const result = postReport(pr, body, repoRoot);
     console.log(text.posted(number, result === "created"));
-    return 0;
+    const inline = postInlineComments(pr, inlineComments(summary, changedLinesSince(checkout.base, checkout.dir), language), language, repoRoot);
+    if (inline > 0) console.log(text.inlinePosted(inline));
+    return exitCode;
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
     console.log(`📡 ${text.modelUnreachable(error.baseUrl)}. ${text.patrolFailed}`);
