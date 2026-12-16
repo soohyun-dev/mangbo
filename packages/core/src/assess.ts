@@ -35,6 +35,9 @@ export interface AssessOptions extends JudgeOptions {
   rules?: Rule[];
   /** 구조 신호 문장의 언어. 기본 한국어 */
   language?: Language;
+  /** false면 모델에 묻지 않는다: 구조로 확정한 지점만 판정하고, 나머지는 onUnasked로 알린다 */
+  askModel?: boolean;
+  onUnasked?: (site: Site) => void;
 }
 
 /** 지점 안에 있는 같은 룰의 신호 중 경보를 우선한다: 버그가 확실한 구조가 하나라도 있으면 경보다. */
@@ -85,6 +88,10 @@ export async function assessSource(
     const signal = decisiveSignal(signals, site);
     if (signal) {
       assessments.push(fromSignal(site, rule.alarm, signal, severity, options.language ?? "ko"));
+      continue;
+    }
+    if (options.askModel === false) {
+      options.onUnasked?.(site);
       continue;
     }
     const candidate = {

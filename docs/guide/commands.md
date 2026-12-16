@@ -62,11 +62,14 @@ mangbo review --base=origin/develop
 | `--model` | `qwen3.5:9b` | Ollama model used for verdicts and explanations |
 | `--keep-model` | | Keep the model in memory after the patrol. Faster for back-to-back runs |
 | `--no-cache` | | Ask the model again even for a spot it has already judged (see below) |
+| `--no-model` | | Patrol without a model: structure-based checks and the Burrow Map only (see below) |
 
 What gets patrolled:
 
 - **Alarm rules** look only at spots that overlap lines added or changed in this change. Code that was already there is never flagged.
 - **Burrow Map** compares the whole project before and after the change to find what this change newly broke. See [Burrow Map](burrow-map.md).
+
+**Without a model.** With `--no-model`, or when Ollama is not running or the model is not pulled, Mangbo does not skip the patrol. It runs everything decided by structure (the Burrow Map, `swallowed-navigation`, spots a detector settles) and reports how many spots needed the model and were not checked. Ollama on another machine: set `OLLAMA_HOST` (`gpu-box:11434`), as for Ollama itself.
 
 **Verdict cache.** A model verdict is kept in `~/.cache/mangbo/verdicts` (or `$XDG_CACHE_HOME/mangbo/verdicts`), keyed by the whole question: the prompts, model, settings, the spot, and the full text of the file. When you push again and a file has not changed, its spots are not asked again, and the same code always gets the same verdict. Change one character of the file, or the model, and it is a new question. Entries unused for 30 days are removed. Turn it off with `--no-cache` or `MANGBO_NO_CACHE=1`.
 
@@ -76,7 +79,7 @@ What gets patrolled:
 |---|---|
 | `0` | No critical alarms (also `0` when there are only minor alarms) |
 | `1` | A critical alarm or a Burrow Map alarm |
-| `2` | Could not reach Ollama. When run from the hook this is `0`, so the push is not blocked |
+| `2` | Ollama stopped answering in the middle of the patrol. When run from the hook this is `0`, so the push is not blocked |
 
 ---
 
@@ -94,6 +97,7 @@ mangbo pr 42 --post    # post it as a PR comment
 | `--post` | Post the report as a PR comment. Running it again updates Mangbo's existing comment instead of adding a new one. Critical alarms are also put on the changed lines as review comments |
 | `--model` | Model to use |
 | `--no-cache` | Ask the model again even for a spot it has already judged |
+| `--no-model` | Patrol without a model |
 
 - The PR branch is checked out into a temporary folder (a git worktree), patrolled, then removed. Your working tree and branch are untouched.
 - The base is the PR's target branch. The config and rule plugins come from the PR branch.
@@ -101,4 +105,4 @@ mangbo pr 42 --post    # post it as a PR comment
 - With `--post`, each critical alarm whose spot includes a line this PR changed also gets a comment on that line, with how to silence it. Running again does not repeat a comment already on the same line. Burrow Map breaks are outside the diff, so they stay in the report comment.
 - The patrol runs locally. The only things sent to GitHub are the report and the line comments, when you use `--post`.
 
-**Exit code**: `1` if there is a critical alarm (so a CI check fails), `0` otherwise, `2` if Ollama is unreachable or the number is invalid.
+**Exit code**: `1` if there is a critical alarm (so a CI check fails), `0` otherwise, `2` if Ollama stops answering mid-patrol or the number is invalid.

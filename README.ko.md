@@ -198,6 +198,12 @@ mangbo pr 42        # GitHub PR #42 순찰 (--post: PR 코멘트로 게시)
 </details>
 
 <details>
+<summary><strong>Ollama나 GPU가 없으면요?</strong></summary>
+
+그래도 순찰합니다. 모델이 없으면(`--no-model`, Ollama가 꺼져 있음, 모델을 받지 않음) 구조로 정하는 것은 모두 돕니다: 흐름 점검, `swallowed-navigation`, 탐지기가 판정할 수 있는 지점. 모델 판정이 필요한 지점은 짐작하지 않고 "확인하지 못한 지점 N곳"으로 알립니다. 다른 머신의 Ollama는 Ollama와 같은 `OLLAMA_HOST`로 가리킵니다.
+</details>
+
+<details>
 <summary><strong>다른 모델을 써도 되나요?</strong></summary>
 
 네, Ollama 모델이면 됩니다. `--model=<이름>`이나 설정 파일의 `"model"`로 바꿉니다. 큰 모델은 조금 더 잡지만 오탐도 늘어납니다. 비교는 [정확도](docs/ko/ACCURACY.md#모델-비교)에 있습니다.
