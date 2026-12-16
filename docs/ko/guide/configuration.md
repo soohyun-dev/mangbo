@@ -24,6 +24,7 @@
 | [`base`](#base) | string | `main` | `mangbo review`의 비교 기준 |
 | [`plugins`](#plugins) | string[] | `[]` | 불러올 규칙 플러그인 |
 | [`disabledRules`](#disabledrules) | string[] | `[]` | 끌 기본 규칙 id |
+| [`ignore`](#ignore) | string[] | `[]` | 순찰하지 않을 경로 (생성 코드, 가져온 파일) |
 | [`flows`](#flows) | object[] | `[]` | 흐름 점검이 지킬 흐름 |
 
 설정 파일은 커밋해서 팀과 공유하는 것을 권장합니다.
@@ -88,6 +89,19 @@ PR 코멘트(`mangbo pr --post`)에서는 결과에 맞는 망보 그림도 맨 
 ```json
 { "disabledRules": ["html-injection"] }
 ```
+
+## `ignore`
+
+순찰하지 않을 경로입니다. 저장소 루트 기준입니다. 이 파일들의 경보와, 이 파일들에서 깨진 흐름 점검 경보를 모두 뺍니다.
+
+```json
+{ "ignore": ["src/generated/", "*.gen.ts", "**/legacy/*.tsx"] }
+```
+
+- `*`는 한 폴더 안의 아무 글자, `?`는 한 글자, `**`는 폴더 여러 단계입니다.
+- 폴더(`src/generated`, `src/generated/`)를 적으면 그 아래 전부입니다.
+- `/`가 없는 패턴(`*.gen.ts`, `generated`)은 `.gitignore`처럼 어느 깊이에서든 맞춥니다.
+- 줄 하나나 파일 하나라면 [`mangbo-ignore` 주석](alarms.md#경보-하나만-끄기)을 쓰세요.
 
 ## `flows`
 

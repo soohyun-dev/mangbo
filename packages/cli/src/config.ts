@@ -15,13 +15,15 @@ export interface MangboConfig {
   plugins: string[];
   /** 끌 기본 규칙 id */
   disabledRules: string[];
+  /** 순찰하지 않을 경로 패턴 (생성 코드·vendor 등). 그 파일의 경보와 흐름 점검 경보를 모두 뺀다 */
+  ignore: string[];
   /** 흐름 점검이 지킬 흐름: 함수 이름의 사슬 */
   flows: Flow[];
   /** 보고 언어. 없으면 시스템 언어(한국어면 ko, 아니면 en) */
   language?: Language;
 }
 
-const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [], flows: [] };
+const DEFAULT_CONFIG: MangboConfig = { persona: true, plugins: [], disabledRules: [], ignore: [], flows: [] };
 
 function flowList(value: unknown): Flow[] {
   if (!Array.isArray(value)) return [];
@@ -49,6 +51,7 @@ export function readConfig(repoRoot: string): MangboConfig {
     base: typeof raw.base === "string" ? raw.base : undefined,
     plugins: stringList(raw.plugins),
     disabledRules: stringList(raw.disabledRules),
+    ignore: stringList(raw.ignore),
     flows: flowList(raw.flows),
     language: raw.language === "ko" || raw.language === "en" ? raw.language : undefined,
   };

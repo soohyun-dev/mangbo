@@ -26,6 +26,7 @@ import {
 import { changedFilesSince, changedLinesSince, fileAtBase, filesAtBase, filesNow, type LineRange } from "./diff.ts";
 import type { BurrowBreak, FileAlarm, ReviewSummary } from "./report.ts";
 import { BURROW_MAP_RULE_ID, isIgnored } from "./ignore.ts";
+import { pathMatcher } from "./glob.ts";
 
 export interface ReviewOptions {
   cwd: string;
@@ -37,6 +38,8 @@ export interface ReviewOptions {
   flows?: Flow[];
   /** 보고 언어. 기본 한국어 */
   language?: Language;
+  /** 순찰하지 않을 경로 패턴 */
+  ignore?: string[];
   /** 모델 판정 캐시. 없으면 매번 묻는다 */
   cache?: VerdictCache;
 }
@@ -248,7 +251,8 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   const language = options.language ?? "ko";
   const root = realpathSync(options.cwd);
   const changed = changedLinesSince(options.base, root);
-  const files = [...changed].filter(([file]) => REVIEWABLE.test(file) && !SKIPPED.test(file));
+  const ignored = pathMatcher(options.ignore ?? []);
+  const files = [...changed].filter(([file]) => REVIEWABLE.test(file) && !SKIPPED.test(file) && !ignored(file));
   const changedFiles = changedFilesSince(options.base, root);
   const projects = new Projects(root, [...new Set([...files.map(([file]) => file), ...changedFiles])].map((file) => join(root, file)));
   const alarms: FileAlarm[] = [];
@@ -272,7 +276,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   }
   if (changedFiles.length > 0) burrow.breaks.push(...routeBreaks(root, options.base, changedFiles, language));
   burrow.notices.push(...matcherNotices(root, options.base, changedFiles, language));
-  const burrowBreaks = burrow.breaks.filter((item) => !breakIgnored(root, item));
+  const burrowBreaks = burrow.breaks.filter((item) => !ignored(item.file) && !breakIgnored(root, item));
 
   const changedLineCount = files.reduce(
     (sum, [, ranges]) => sum + ranges.reduce((lines, range) => lines + range.end - range.start + 1, 0),
