@@ -108,3 +108,17 @@ export async function save() {
     assert.deepEqual(await breaksIn(dir), []);
   });
 });
+
+describe("review: middleware matcher", () => {
+  it("matcher가 좁아져 빠진 라우트는 막지 않는 안내로 보여 준다", async () => {
+    const files = { "next.config.js": "module.exports = {};\n", "app/page.tsx": "export default function P() { return null; }\n", "app/chat/[id]/page.tsx": "export default function C() { return null; }\n" };
+    const dir = repo(
+      { ...files, "middleware.ts": "export function middleware() {}\nexport const config = { matcher: ['/((?!_next).*)'] };\n" },
+      { "middleware.ts": "export function middleware() {}\nexport const config = { matcher: ['/'] };\n" },
+    );
+    const summary = await review({ cwd: dir, base: "main", model: "unused", language: "en" });
+    assert.deepEqual(summary.burrowBreaks, []);
+    assert.equal(summary.notices?.length, 1);
+    assert.match(summary.notices![0], /middleware\.ts:2.*\/chat\/\[id\]/);
+  });
+});
