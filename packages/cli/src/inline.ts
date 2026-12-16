@@ -8,6 +8,7 @@ import { messages } from "./messages.ts";
 import type { PullRequest } from "./pullRequest.ts";
 import type { ReviewComment } from "../../core/src/generalReview.ts";
 import { commentLabel } from "./markdown.ts";
+import { issueKey, keyComment, readKey } from "./followUp.ts";
 import { alarmLabel, criticalAlarms, decisionBasis, type FileAlarm, type ReviewSummary } from "./report.ts";
 
 /** 망보가 단 줄 코멘트를 알아보는 표시 */
@@ -33,7 +34,12 @@ export function commentLine(alarm: FileAlarm, changed: ChangedLines): number | u
 }
 
 /** 크리티컬 경보만 줄에 단다. 경미한 것은 요약 코멘트에 접어 둔다 */
-export function inlineComments(summary: ReviewSummary, changed: ChangedLines, language: Language): InlineComment[] {
+export function inlineComments(
+  summary: ReviewSummary,
+  changed: ChangedLines,
+  language: Language,
+  lineText: (file: string, line: number) => string = () => "",
+): InlineComment[] {
   const text = messages(language);
   const comments: InlineComment[] = [];
   for (const alarm of criticalAlarms(summary)) {
@@ -46,6 +52,7 @@ export function inlineComments(summary: ReviewSummary, changed: ChangedLines, la
       line,
       body: [
         INLINE_MARKER,
+        keyComment(issueKey(alarm.file, ruleId, lineText(alarm.file, alarm.assessment.site.startLine))),
         `**${icon} ${label}** · \`${ruleId}\` · ${decisionBasis(alarm, language)}`,
         "",
         alarm.assessment.failureScenario,
@@ -112,4 +119,48 @@ export function postInlineComments(pr: PullRequest, comments: InlineComment[], l
     rmSync(dir, { recursive: true, force: true });
   }
   return fresh.length;
+}
+
+interface ReviewThread {
+  id: string;
+  isResolved: boolean;
+  comments: { nodes: { body: string }[] };
+}
+
+const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { body } } } }
+    }
+  }
+}`;
+
+/** 망보 경보 줄 코멘트 가운데, 이번 순찰에서 더는 막지 않는 것 (해결 안 된 스레드만) */
+export function fixedThreads(threads: ReviewThread[], currentKeys: Set<string>): string[] {
+  return threads
+    .filter((thread) => !thread.isResolved)
+    .filter((thread) => {
+      const body = thread.comments.nodes[0]?.body ?? "";
+      const key = body.startsWith(INLINE_MARKER) ? readKey(body) : undefined;
+      return key !== undefined && !currentKeys.has(key);
+    })
+    .map((thread) => thread.id);
+}
+
+/**
+ * 고쳐진 경보의 줄 코멘트에 "해결됨"을 답하고 스레드를 닫는다. 닫은 개수를 돌려준다.
+ * 모델 없이 순찰한 때는 부르지 않는다: 모델이 판정하는 경보가 빠져 고쳐진 것처럼 보인다.
+ */
+export function resolveFixedThreads(pr: PullRequest, currentKeys: string[], language: Language, cwd: string): number {
+  const [owner, name] = pr.repositoryUrl.replace(/^https:\/\/[^/]+\//, "").split("/");
+  const response = JSON.parse(
+    run(["api", "graphql", "-f", `query=${THREADS_QUERY}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${pr.number}`], cwd),
+  ) as { data: { repository: { pullRequest: { reviewThreads: { nodes: ReviewThread[] } } } } };
+  const ids = fixedThreads(response.data.repository.pullRequest.reviewThreads.nodes, new Set(currentKeys));
+  const reply = messages(language).threadResolved(pr.headCommit.slice(0, 7));
+  for (const id of ids) {
+    run(["api", "graphql", "-f", "query=mutation($id: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $id, body: $body}) { clientMutationId } }", "-f", `id=${id}`, "-f", `body=${reply}`], cwd);
+    run(["api", "graphql", "-f", "query=mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { clientMutationId } }", "-f", `id=${id}`], cwd);
+  }
+  return ids.length;
 }

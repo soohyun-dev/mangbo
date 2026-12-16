@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMMENT_MARKER } from "./markdown.ts";
@@ -61,30 +61,34 @@ export function checkoutPullRequest(pr: PullRequest, repoRoot: string): PullRequ
   };
 }
 
-/** 망보가 이미 남긴 코멘트의 id. 없으면 undefined */
-function existingCommentId(pr: PullRequest, cwd: string): string | undefined {
-  const ids = run(
+export interface PreviousReport {
+  id: string;
+  body: string;
+}
+
+/** 망보가 이미 남긴 요약 코멘트. 없으면 undefined */
+export function previousReport(pr: PullRequest, cwd: string): PreviousReport | undefined {
+  const found = run(
     "gh",
     [
       "api",
       "--paginate",
       `repos/{owner}/{repo}/issues/${pr.number}/comments`,
       "--jq",
-      `.[] | select(.body | startswith("${COMMENT_MARKER}")) | .id`,
+      `[.[] | select(.body | startswith("${COMMENT_MARKER}")) | {id: (.id | tostring), body}] | first // empty`,
     ],
     cwd,
   );
-  return ids.split("\n").filter(Boolean)[0];
+  return found ? (JSON.parse(found.split("\n")[0]) as PreviousReport) : undefined;
 }
 
 /** PR에 보초 일지를 게시한다. 이미 남긴 코멘트가 있으면 그 코멘트를 갱신해 PR이 코멘트로 덮이지 않게 한다. */
-export function postReport(pr: PullRequest, body: string, cwd: string): "created" | "updated" {
+export function postReport(pr: PullRequest, body: string, cwd: string, previous: PreviousReport | undefined = previousReport(pr, cwd)): "created" | "updated" {
   const bodyFile = join(mkdtempSync(join(tmpdir(), "mangbo-comment-")), "body.md");
   writeFileSync(bodyFile, body);
   try {
-    const commentId = existingCommentId(pr, cwd);
-    if (commentId) {
-      run("gh", ["api", "--method", "PATCH", `repos/{owner}/{repo}/issues/comments/${commentId}`, "-F", `body=@${bodyFile}`], cwd);
+    if (previous) {
+      run("gh", ["api", "--method", "PATCH", `repos/{owner}/{repo}/issues/comments/${previous.id}`, "-F", `body=@${bodyFile}`], cwd);
       return "updated";
     }
     run("gh", ["pr", "comment", String(pr.number), "--body-file", bodyFile], cwd);
@@ -92,4 +96,16 @@ export function postReport(pr: PullRequest, body: string, cwd: string): "created
   } finally {
     rmSync(join(bodyFile, ".."), { recursive: true, force: true });
   }
+}
+
+/** 꺼낸 PR의 파일 줄을 읽는다 (파일마다 한 번). 없는 파일·줄은 빈 문자열 */
+export function sourceLines(dir: string): (file: string, line: number) => string {
+  const files = new Map<string, string[]>();
+  return (file, line) => {
+    if (!files.has(file)) {
+      const path = join(dir, file);
+      files.set(file, existsSync(path) ? readFileSync(path, "utf8").split("\n") : []);
+    }
+    return files.get(file)?.[line - 1] ?? "";
+  };
 }
