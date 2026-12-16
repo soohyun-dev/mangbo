@@ -27,6 +27,7 @@ Precedence: **command-line options > config file > defaults**
 | [`base`](#base) | string | `main` | What `mangbo review` compares against |
 | [`plugins`](#plugins) | string[] | `[]` | Rule plugins to load |
 | [`disabledRules`](#disabledrules) | string[] | `[]` | Built-in rule ids to turn off |
+| [`review`](review.md#turning-it-on-and-off) | object | `{ "pr": true, "local": false, "comments": false, "maxComments": 10 }` | Summary and review comments |
 | [`ignore`](#ignore) | string[] | `[]` | Paths not to patrol (generated code, vendored files) |
 | [`flows`](#flows) | object[] | `[]` | Flows the Burrow Map should guard |
 

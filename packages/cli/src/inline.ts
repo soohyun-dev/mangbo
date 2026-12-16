@@ -6,6 +6,8 @@ import type { Language } from "../../detectors/src/index.ts";
 import type { ChangedLines } from "./diff.ts";
 import { messages } from "./messages.ts";
 import type { PullRequest } from "./pullRequest.ts";
+import type { ReviewComment } from "../../core/src/generalReview.ts";
+import { commentLabel } from "./markdown.ts";
 import { alarmLabel, criticalAlarms, decisionBasis, type FileAlarm, type ReviewSummary } from "./report.ts";
 
 /** 망보가 단 줄 코멘트를 알아보는 표시 */
@@ -52,7 +54,26 @@ export function inlineComments(summary: ReviewSummary, changed: ChangedLines, la
       ].join("\n"),
     });
   }
+  for (const comment of summary.review?.comments ?? []) {
+    // 리뷰 의견은 바뀐 줄에만 나오지만, diff 기준이 다른 경우를 대비해 한 번 더 확인한다
+    if (!(changed.get(comment.file) ?? []).some((range) => range.start <= comment.line && comment.line <= range.end)) continue;
+    comments.push({ path: comment.file, line: comment.line, body: reviewCommentBody(comment, language) });
+  }
   return comments;
+}
+
+/** 리뷰 의견 줄 코멘트: 분류·중요도, 설명, 작게 고칠 수 있으면 GitHub 제안(한 번에 적용) */
+export function reviewCommentBody(comment: ReviewComment, language: Language): string {
+  const text = messages(language);
+  return [
+    INLINE_MARKER,
+    `💬 ${commentLabel(comment, language)}`,
+    "",
+    comment.body,
+    ...(comment.suggestion ? ["", "```suggestion", comment.suggestion, "```"] : []),
+    "",
+    `<sub>${text.reviewInlineFooter}</sub>`,
+  ].join("\n");
 }
 
 function run(args: string[], cwd: string): string {

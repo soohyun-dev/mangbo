@@ -65,6 +65,7 @@ mangbo review --base=origin/develop
 | `--no-cache` | | 이미 판정한 지점도 모델에 다시 묻습니다 (아래 참고) |
 | `--no-model` | | 모델 없이 순찰합니다: 구조로 확정하는 점검과 흐름 점검만 (아래 참고) |
 | `--server` | 이 머신의 Ollama | 모델 서버 주소. `…/v1`이면 OpenAI 호환. [설정 › server](configuration.md#server) 참고 |
+| `--review` | | 요약과 리뷰 의견도 씁니다([리뷰](review.md) 참고). 여기서는 기본 꺼짐, 훅에서는 하지 않습니다 |
 
 순찰 범위:
 
@@ -100,6 +101,8 @@ mangbo pr 42 --post    # PR에 코멘트로 게시
 | `--model` | 사용할 모델 |
 | `--no-cache` | 이미 판정한 지점도 모델에 다시 묻습니다 |
 | `--no-model` | 모델 없이 순찰합니다 |
+| `--no-review` | 이번에는 요약을 건너뜁니다 (여기서는 기본 켜짐, [리뷰](review.md) 참고) |
+| `--comments` | 바뀐 줄에 리뷰 의견도 답니다 (실험 기능, 기본 꺼짐) |
 
 - PR 브랜치는 임시 폴더(git worktree)에 꺼내서 순찰하고 끝나면 지웁니다. 지금 작업 폴더와 브랜치는 건드리지 않습니다.
 - 비교 기준은 PR의 머지 대상 브랜치입니다.

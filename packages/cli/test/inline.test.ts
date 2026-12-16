@@ -47,3 +47,26 @@ describe("PR 줄 코멘트", () => {
     assert.match(comments[0].body, /mangbo-ignore unhandled-promise/);
   });
 });
+
+describe("리뷰 의견 줄 코멘트", () => {
+  const changed = new Map([["src/a.tsx", [{ start: 10, end: 12 }]]]);
+  const review = {
+    overview: "o",
+    files: [],
+    dropped: 0,
+    skippedFiles: [],
+    elapsedMs: 0,
+    comments: [
+      { file: "src/a.tsx", line: 11, category: "bug" as const, importance: "high" as const, body: "Whitespace-only input is sent.", suggestion: "  if (!input.trim()) return;" },
+      { file: "src/a.tsx", line: 30, category: "bug" as const, importance: "high" as const, body: "Outside the diff." },
+    ],
+  };
+
+  it("바뀐 줄의 의견만, GitHub 제안 블록과 함께", () => {
+    const comments = inlineComments({ ...summary([]), review }, changed, "en");
+    assert.equal(comments.length, 1);
+    assert.equal(comments[0].line, 11);
+    assert.match(comments[0].body, /💬 \*\*Bug\*\* · high/);
+    assert.match(comments[0].body, /```suggestion\n  if \(!input\.trim\(\)\) return;\n```/);
+  });
+});

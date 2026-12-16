@@ -10,7 +10,7 @@ import { systemLanguage } from "../src/messages.ts";
 import { HOOK_MARKER, hookScript, planHook } from "../src/hook.ts";
 import { installCommand, planWorkflow, WORKFLOW_MARKER, workflowYaml } from "../src/workflow.ts";
 import { recordPatrol } from "../src/streak.ts";
-import { blobLink, COMMENT_MARKER, formatMarkdown } from "../src/markdown.ts";
+import { blobLink, COMMENT_MARKER, formatMarkdown, plainLocation } from "../src/markdown.ts";
 import { blocksPush, breakLocation, type BurrowBreak, type FileAlarm, formatReport, groupBreaksByCause } from "../src/report.ts";
 
 describe("diff 파싱", () => {
@@ -257,7 +257,7 @@ describe("설정과 연속 기록", () => {
 
   it("설정 파일이 없으면 기본값, 있으면 읽는다", () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-config-")));
-    assert.deepEqual(readConfig(dir), { persona: true, plugins: [], disabledRules: [], ignore: [], flows: [] });
+    assert.deepEqual(readConfig(dir), { persona: true, plugins: [], disabledRules: [], ignore: [], flows: [], review: { pr: true, local: false, comments: false, maxComments: 10 } });
     mkdirSync(join(dir, ".mangbo"));
     writeFileSync(
       join(dir, ".mangbo", "config.json"),
@@ -267,6 +267,7 @@ describe("설정과 연속 기록", () => {
         plugins: ["./rules.mjs"],
         disabledRules: ["html-injection", 3],
         ignore: ["src/generated/**", 7],
+        review: { pr: false, maxComments: 3, model: "qwen3:14b" },
         flows: [{ name: "로그인", steps: ["src/a.ts#login", "src/b.ts#save"] }, { name: "한 단계", steps: ["src/a.ts#x"] }],
       }),
     );
@@ -280,6 +281,7 @@ describe("설정과 연속 기록", () => {
       ignore: ["src/generated/**"],
       flows: [{ name: "로그인", steps: ["src/a.ts#login", "src/b.ts#save"] }],
       language: undefined,
+      review: { pr: false, local: false, comments: false, maxComments: 3, model: "qwen3:14b" },
     });
     rmSync(dir, { recursive: true, force: true });
   });
@@ -385,5 +387,24 @@ describe("mangbo init --github: PR 순찰 워크플로", () => {
     assert.deepEqual(planWorkflow("/r/w.yml", undefined), { action: "write", path: "/r/w.yml", updated: false });
     assert.deepEqual(planWorkflow("/r/w.yml", `${WORKFLOW_MARKER}\nname: mangbo\n`), { action: "write", path: "/r/w.yml", updated: true });
     assert.deepEqual(planWorkflow("/r/w.yml", "name: deploy\n"), { action: "skip", path: "/r/w.yml" });
+  });
+});
+
+describe("PR 코멘트: 전반 리뷰", () => {
+  it("요약·파일 표·리뷰 의견을 담고, 의견이 없으면 그렇다고 쓴다", () => {
+    const base = { fileCount: 1, changedLineCount: 3, siteCount: 0, alarms: [], burrowBreaks: [], elapsedMs: 0 };
+    const review = {
+      overview: "Adds empty-message guard.",
+      files: [{ file: "src/a|b.ts", change: "Guards | input.", added: 2, removed: 1 }],
+      comments: [{ file: "src/a.ts", line: 2, category: "bug" as const, importance: "high" as const, body: "Whitespace passes." }],
+      dropped: 0,
+      skippedFiles: [],
+      elapsedMs: 0,
+    };
+    const body = formatMarkdown({ ...base, review }, plainLocation, { language: "en", persona: false });
+    assert.match(body, /### 📋 Summary\nAdds empty-message guard\./);
+    assert.match(body, /\| `src\/a\\\|b\.ts` <sub>\+2 −1<\/sub> \| Guards \\\| input\. \|/);
+    assert.match(body, /### 💬 1 review comment\n- `src\/a\.ts:2` \*\*Bug\*\* · high — Whitespace passes\./);
+    assert.match(formatMarkdown({ ...base, review: { ...review, comments: [] } }, plainLocation, { language: "en" }), /💬 No review comments\./);
   });
 });

@@ -96,3 +96,68 @@ export function filesNow(cwd: string): string[] {
     .split("\n")
     .filter((file) => file && existsSync(join(cwd, file)));
 }
+
+/** 파일 하나의 변경: 리뷰에 보여 줄 diff 줄들과 바뀐 줄 수 */
+export interface FileDiff {
+  file: string;
+  /** 새 파일 기준 줄 번호가 붙은 diff 줄 (삭제된 줄은 newLine이 없다) */
+  lines: DiffLine[];
+  added: number;
+  removed: number;
+  /** 새로 생긴 파일인가 */
+  isNew: boolean;
+}
+
+export interface DiffLine {
+  kind: "added" | "removed" | "context";
+  text: string;
+  /** 새 파일에서의 줄 번호 (삭제된 줄은 없음) */
+  newLine?: number;
+}
+
+/** `git diff -U<n>` 출력을 파일별 diff 줄로 나눈다. 바이너리·이름만 바뀐 파일은 줄이 없어 빠진다 */
+export function parseFileDiffs(diff: string): FileDiff[] {
+  const files: FileDiff[] = [];
+  let pendingNew = false;
+  let current: FileDiff | undefined;
+  let newLine = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      current = undefined;
+      continue;
+    }
+    if (line.startsWith("new file mode")) {
+      pendingNew = true;
+      continue;
+    }
+    const header = FILE_HEADER.exec(line);
+    if (header) {
+      current = { file: header[1], lines: [], added: 0, removed: 0, isNew: pendingNew };
+      pendingNew = false;
+      files.push(current);
+      continue;
+    }
+    if (!current || line.startsWith("--- ")) continue;
+    const hunk = HUNK_HEADER.exec(line);
+    if (hunk) {
+      newLine = Number(hunk[1]);
+      continue;
+    }
+    if (line.startsWith("+")) {
+      current.lines.push({ kind: "added", text: line.slice(1), newLine: newLine++ });
+      current.added++;
+    } else if (line.startsWith("-")) {
+      current.lines.push({ kind: "removed", text: line.slice(1) });
+      current.removed++;
+    } else if (line.startsWith(" ")) {
+      current.lines.push({ kind: "context", text: line.slice(1), newLine: newLine++ });
+    }
+  }
+  return files.filter((file) => file.lines.length > 0);
+}
+
+/** 기준 브랜치에서 갈라진 뒤의 파일별 변경 (앞뒤 문맥 context줄) */
+export function fileDiffsSince(base: string, cwd: string, context = 10): FileDiff[] {
+  const diff = git(["diff", `--unified=${context}`, "--no-color", "--diff-filter=AM", "--no-ext-diff", mergeBase(base, cwd)], cwd);
+  return parseFileDiffs(diff);
+}

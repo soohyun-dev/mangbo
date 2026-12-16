@@ -25,6 +25,7 @@
 | [`base`](#base) | string | `main` | `mangbo review`의 비교 기준 |
 | [`plugins`](#plugins) | string[] | `[]` | 불러올 규칙 플러그인 |
 | [`disabledRules`](#disabledrules) | string[] | `[]` | 끌 기본 규칙 id |
+| [`review`](review.md#켜고-끄기) | object | `{ "pr": true, "local": false, "comments": false, "maxComments": 10 }` | 요약과 리뷰 의견 |
 | [`ignore`](#ignore) | string[] | `[]` | 순찰하지 않을 경로 (생성 코드, 가져온 파일) |
 | [`flows`](#flows) | object[] | `[]` | 흐름 점검이 지킬 흐름 |
 

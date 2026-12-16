@@ -1,3 +1,4 @@
+import type { GeneralReview } from "../../core/src/generalReview.ts";
 import type { SiteAssessment } from "../../core/src/assess.ts";
 import type { AlarmKind, Language } from "../../detectors/src/index.ts";
 import { messages } from "./messages.ts";
@@ -33,6 +34,8 @@ export interface ReviewSummary {
   burrowBreaks: BurrowBreak[];
   /** 경보가 아닌 안내 (예: 흐름 설정이 코드와 맞지 않음). push를 막지 않는다 */
   notices?: string[];
+  /** 전반 리뷰: PR 요약·파일별 설명·리뷰 의견. push를 막지 않는다 */
+  review?: GeneralReview;
   elapsedMs: number;
 }
 
@@ -143,6 +146,9 @@ function formatPlain(summary: ReviewSummary, language: Language): string {
   for (const { file, assessment } of minor) {
     lines.push(`[${text.plainMinor}] ${file}:${assessment.site.startLine} (${assessment.site.ruleId}) ${assessment.failureScenario}`);
   }
+  for (const comment of summary.review?.comments ?? []) {
+    lines.push(`[${text.reviewCategory[comment.category]}] ${comment.file}:${comment.line} ${comment.body}`);
+  }
   lines.push(text.plainTotal(critical.length + breakGroups.size));
   return lines.join("\n");
 }
@@ -151,6 +157,23 @@ function formatPlain(summary: ReviewSummary, language: Language): string {
  * 망보의 보초 일지. 무전 보고처럼 짧게: 교대 → 경보 → 경미 → 마무리.
  * 크리티컬 경보가 없으면 "근무 이상 무"와 무경보 연속 기록으로 끝낸다.
  */
+/** 터미널용 전반 리뷰: 요약 한 단락과 의견 목록 (파일 표는 PR 코멘트에만) */
+function formatGeneralReview(review: GeneralReview, language: Language): string[] {
+  const text = messages(language);
+  const lines: string[] = [];
+  if (review.overview) lines.push("", text.reviewSummaryTitle, `   ${review.overview}`);
+  if (review.comments.length === 0) {
+    lines.push("", text.reviewNoComments);
+    return lines;
+  }
+  lines.push("", text.reviewCommentsTitle(review.comments.length));
+  for (const comment of review.comments) {
+    lines.push(`   ${comment.file}:${comment.line} [${text.reviewCategory[comment.category]} · ${text.reviewImportance[comment.importance]}] ${comment.body}`);
+    if (comment.suggestion) lines.push(...comment.suggestion.split("\n").map((line) => `      ↳ ${line}`));
+  }
+  return lines;
+}
+
 export function formatReport(summary: ReviewSummary, options: ReportOptions = { persona: true }): string {
   const language = options.language ?? "ko";
   if (!options.persona) return formatPlain(summary, language);
@@ -167,6 +190,7 @@ export function formatReport(summary: ReviewSummary, options: ReportOptions = { 
   for (const [cause, breaks] of breakGroups) lines.push("", formatBreakGroup(cause, breaks, language));
   if (critical.length > 0) lines.push("", ...critical.map((alarm) => formatAlarm(alarm, language)));
   if (minor.length > 0) lines.push("", text.minorHeader(minor.length), ...minor.map(formatMinor));
+  if (summary.review) lines.push(...formatGeneralReview(summary.review, language));
   lines.push("");
   if (criticalCount > 0) {
     lines.push(text.alarmTotal(criticalCount));
