@@ -75,7 +75,7 @@ async function runReview(args: string[]): Promise<number> {
   try {
     const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
     const rules = await rulesFor(repoRoot, config, language);
-    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, language, cache: verdictCache(args) });
+    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, ignore: config.ignore, language, cache: verdictCache(args) });
     const blocked = blocksPush(summary);
     // 무경보 연속 기록은 실제 push 전 순찰만 센다
     const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
@@ -190,7 +190,7 @@ async function runPullRequest(args: string[]): Promise<number> {
   try {
     const prConfig = readConfig(checkout.dir);
     const rules = await rulesFor(checkout.dir, prConfig, language);
-    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, language, cache: verdictCache(args) });
+    const summary = await review({ cwd: checkout.dir, base: checkout.base, model, rules, flows: prConfig.flows, ignore: prConfig.ignore, language, cache: verdictCache(args) });
     const body = formatMarkdown(summary, blobLink(pr.repositoryUrl, pr.headCommit), { language, persona: config.persona });
     // 크리티컬 경보가 있으면 1: CI에서 PR 체크가 실패한다 (push 전 훅과 같은 기준)
     const exitCode = blocksPush(summary) ? 1 : 0;

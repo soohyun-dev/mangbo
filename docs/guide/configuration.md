@@ -26,6 +26,7 @@ Precedence: **command-line options > config file > defaults**
 | [`base`](#base) | string | `main` | What `mangbo review` compares against |
 | [`plugins`](#plugins) | string[] | `[]` | Rule plugins to load |
 | [`disabledRules`](#disabledrules) | string[] | `[]` | Built-in rule ids to turn off |
+| [`ignore`](#ignore) | string[] | `[]` | Paths not to patrol (generated code, vendored files) |
 | [`flows`](#flows) | object[] | `[]` | Flows the Burrow Map should guard |
 
 We recommend committing the file so the whole team shares it.
@@ -90,6 +91,19 @@ Built-in rule ids to turn off: `effect-cleanup`, `unhandled-promise`, `html-inje
 ```json
 { "disabledRules": ["html-injection"] }
 ```
+
+## `ignore`
+
+Paths not to patrol, relative to the repository root. Alarms in these files are dropped, and so are Burrow Map breaks located in them.
+
+```json
+{ "ignore": ["src/generated/", "*.gen.ts", "**/legacy/*.tsx"] }
+```
+
+- `*` matches within one folder, `?` one character, `**` any number of folders.
+- A folder (`src/generated`, `src/generated/`) covers everything under it.
+- A pattern without `/` (`*.gen.ts`, `generated`) matches at any depth, like `.gitignore`.
+- For a single line or file, use a [`mangbo-ignore` comment](alarms.md#turning-one-alarm-off) instead.
 
 ## `flows`
 

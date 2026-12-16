@@ -122,3 +122,16 @@ describe("review: middleware matcher", () => {
     assert.match(summary.notices![0], /middleware\.ts:2.*\/chat\/\[id\]/);
   });
 });
+
+describe("review: ignore 경로", () => {
+  it("ignore에 맞는 파일은 규칙도 흐름 점검도 보지 않는다", async () => {
+    const generated = 'import { latest } from "@/draws";\nexport const title = `${latest.round}`;\n';
+    const dir = repo(
+      { "tsconfig.json": JSON.stringify({ compilerOptions: APP_OPTIONS }), "src/draws.ts": DRAW_BEFORE, "src/generated/page.ts": generated, "src/page.ts": PAGE.replace("@/draws", "@/draws") },
+      { "src/draws.ts": DRAW_AFTER },
+    );
+    assert.deepEqual((await breaksIn(dir)).sort(), ["src/generated/page.ts ← src/draws.ts", "src/page.ts ← src/draws.ts"]);
+    const summary = await review({ cwd: dir, base: "main", model: "unused", language: "en", ignore: ["src/generated/"] });
+    assert.deepEqual(summary.burrowBreaks.map((item) => item.file), ["src/page.ts"]);
+  });
+});
