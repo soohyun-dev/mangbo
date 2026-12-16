@@ -19,6 +19,18 @@ describe("의심 지점 선정 원칙", () => {
     assert.equal(sitesOf("void save(text);", "unhandled-promise").length, 1);
   });
 
+  it("같은 파일의 async 함수를 부르고 promise를 버리면 지점, 다른 파일의 함수나 await·return은 아니다", () => {
+    const code = `import { remote } from "./api";
+async function save(props: object) { await fetch("/x"); }
+function onEvent(props: object) {
+  save(props);
+  remote(props);
+}
+async function awaited(props: object) { await save(props); }
+function returned(props: object) { return save(props); }`;
+    assert.deepEqual(sitesOf(code, "unhandled-promise").map((site) => site.startLine), [4]);
+  });
+
   it("handleSubmit으로 감싼 async 핸들러의 try 밖 await도 지점이다 (react-hook-form, dub)", () => {
     const code = `function Form() {
   return <form onSubmit={handleSubmit(async (data) => {

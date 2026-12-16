@@ -209,9 +209,9 @@ export function hasRejectionPath(expression: ts.Expression, checker: ts.TypeChec
  * 타입 정보가 없거나 경로를 못 찾으면 크리티컬(기본값)로 둔다.
  */
 export function promiseSiteSeverity(sourceFile: ts.SourceFile, line: number, checker?: ts.TypeChecker): Severity {
-  if (!checker) return "critical";
   const target = findPromiseSiteTargets(sourceFile).find((candidate) => lineOf(sourceFile, candidate.node) === line);
-  if (!target) return "critical";
+  if (target?.droppedCall) return "minor";
+  if (!checker || !target) return "critical";
   if (notifiesUserOnFailure(target.promise, checker)) return "minor";
   return severityOf(new RejectionPathFinder(checker).originsOf(target.promise));
 }
