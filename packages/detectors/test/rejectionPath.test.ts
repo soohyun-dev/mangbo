@@ -77,6 +77,16 @@ describe("then 체인 심각도", () => {
     return siteSeverity(sourceFile, { ruleId: "unhandled-promise", startLine: line, endLine: line, question: "" }, checker);
   }
 
+  it("결과를 버린 같은 파일의 async 호출은 경미 (TanStack persistQueryClientSave)", () => {
+    const code = `async function save(props: object) {
+  await fetch("/persist", { method: "POST", body: JSON.stringify(props) });
+}
+function subscribe(props: object) {
+  save(props);
+}`;
+    assert.equal(severity(code, 5), "minor");
+  });
+
   it("클립보드 복사만 실패할 수 있으면 경미", () => {
     const code = `const copy = async (text: string) => {
   await navigator.clipboard.writeText(text);

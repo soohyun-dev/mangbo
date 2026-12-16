@@ -108,7 +108,7 @@ Mangbo only asks the model **after it has found a path to rejection**. A path is
 - the type is `any`, so there is no way to know what comes back
 - no path to rejection was found
 
-**Severity**: if every path to rejection comes from a browser API whose failure only loses user feedback (clipboard, share, vibrate, fullscreen, media playback, wake lock), the alarm is **minor**. Otherwise it is critical.
+**Severity**: if every path to rejection comes from a browser API whose failure only loses user feedback (clipboard, share, vibrate, fullscreen, media playback, wake lock), the alarm is **minor**. A call that drops the promise of an async function from the same file (`save(props);` with no `await`) is also only **minor**: it is often fire-and-forget on purpose. Otherwise it is critical.
 
 ---
 

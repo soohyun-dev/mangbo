@@ -98,6 +98,16 @@ function isCommandLineScript(sourceFile: ts.SourceFile): boolean {
   return /(^|\/)scripts\//.test(sourceFile.fileName) || sourceFile.text.startsWith("#!");
 }
 
+/**
+ * 같은 파일에 선언한 async 함수를 문장으로 부르고 돌려받은 promise를 버리는 곳: `save(props)`.
+ * 다른 파일의 함수는 보지 않는다 (타입 없이도 async임을 확실히 아는 경우만).
+ */
+function isDiscardedLocalAsyncCall(sourceFile: ts.SourceFile, node: ts.Node): node is ts.ExpressionStatement & { expression: ts.CallExpression } {
+  if (!ts.isExpressionStatement(node) || !ts.isCallExpression(node.expression)) return false;
+  const callee = node.expression.expression;
+  return ts.isIdentifier(callee) && findAsyncFunction(sourceFile, callee.text) !== undefined;
+}
+
 /** 실패가 처리되지 않을 수 있는 promise 식과, 지점 질문에 쓸 설명 */
 export interface PromiseSiteTarget {
   /** 질문에 보여 줄 노드 */
@@ -105,12 +115,18 @@ export interface PromiseSiteTarget {
   /** reject 여부를 따질 promise 식 */
   promise: ts.Expression;
   description: string;
+  /**
+   * 결과를 버린 async 호출(`save(props)`)인가. 흔히 일부러 기다리지 않는 호출이고, 실패해도 화면이 멈추는 일은 드물다.
+   * 그래서 놓치지는 않되 경미로만 보여 준다.
+   */
+  droppedCall?: boolean;
 }
 
 /**
  * promise의 실패가 처리되지 않을 수 있는 곳.
  * - 결과를 버리는 then 체인 (catch·두 번째 인자 없음)
  * - void로 버리는 호출
+ * - 같은 파일의 async 함수를 부르고 결과를 버리는 문장
  * - 이벤트 핸들러로 넘긴 async 함수 안의 try 밖 await
  */
 export function findPromiseSiteTargets(sourceFile: ts.SourceFile): PromiseSiteTarget[] {
@@ -120,6 +136,9 @@ export function findPromiseSiteTargets(sourceFile: ts.SourceFile): PromiseSiteTa
   visitDescendants(sourceFile, (node) => {
     if (ts.isCallExpression(node) && isOutermostCall(node) && isUnhandledThenChain(node) && isDiscarded(node)) {
       targets.push({ node, promise: node, description: "the result of this promise chain is discarded." });
+    }
+    if (isDiscardedLocalAsyncCall(sourceFile, node)) {
+      targets.push({ node, promise: node.expression, description: "this calls an async function and drops the returned promise without awaiting it.", droppedCall: true });
     }
     if (ts.isVoidExpression(node) && ts.isCallExpression(node.expression)) {
       targets.push({ node, promise: node.expression, description: "`void` discards the returned promise." });
