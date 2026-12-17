@@ -13,6 +13,7 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 | 🐍 Ground alarm | [`swallowed-navigation`](#swallowed-navigation) | critical |
 | 🐍 Ground alarm | [`discarded-debounce`](#discarded-debounce) | critical |
 | 🐍 Ground alarm | [`near-miss-key`](#near-miss-key) | critical |
+| 🐍 Ground alarm | [`inverted-guard`](#inverted-guard) | critical |
 | 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
 | 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
 
@@ -161,6 +162,31 @@ const model = myProvider.languageModel('artifacts-model');
 - there is no type information to follow the variable
 
 This rule never asks the model. Over about 35,000 files of 20 public repositories it raised no alarm; it catches the bug fixed in vercel/ai-chatbot `95a2af2`.
+
+---
+
+## `inverted-guard`
+
+🐍 A check for a bad value is negated the wrong way. `if (!isInvalidDate(date)) return null;` returns when the date is *valid*, so the code below only runs with an invalid date, and then formats it: the component never shows a good date and breaks on a bad one.
+
+**Where it looks**: inside a function, an `if (!isInvalidX(value))` or `if (!isNotValidX(value))` with no `else` whose only statement returns nothing (`return`, `return null`, `return undefined`, `return false`), followed by code that passes `value` to a call or reads a property of it.
+
+```tsx
+// 🐍 alarm: returns when the date is valid, formats it when it is not
+if (!isInvalidDate(date)) {
+  return null;
+}
+return <Text>{formatDistanceToNow(date)}</Text>;
+```
+
+**Stays quiet when**
+
+- the check is not negated (`if (isInvalidDate(date)) return null`), or asks the positive question (`if (!isValidDate(date))`)
+- the name classifies an error rather than a value (`isInvalidGrantError`)
+- the code after the check does not use the value, the `if` has an `else`, or it does more than return
+- the check takes more than one argument
+
+This rule never asks the model. Over about 37,000 files of 21 public repositories it raised no alarm; it catches the bug fixed in umami `af958b6`.
 
 ---
 

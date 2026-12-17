@@ -102,7 +102,7 @@ Rules your team wrote. List paths relative to the repository root (`"./mangbo/ru
 
 ## `disabledRules`
 
-Built-in rule ids to turn off: `effect-cleanup`, `unhandled-promise`, `html-injection`, `open-redirect`, `swallowed-navigation`, `discarded-debounce`, `near-miss-key`. The Burrow Map cannot be turned off.
+Built-in rule ids to turn off: `effect-cleanup`, `unhandled-promise`, `html-injection`, `open-redirect`, `swallowed-navigation`, `discarded-debounce`, `near-miss-key`, `inverted-guard`. The Burrow Map cannot be turned off.
 
 ```json
 { "disabledRules": ["html-injection"] }
