@@ -12,6 +12,7 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 | 🐍 Ground alarm | [`unhandled-promise`](#unhandled-promise) | critical or minor |
 | 🐍 Ground alarm | [`swallowed-navigation`](#swallowed-navigation) | critical |
 | 🐍 Ground alarm | [`discarded-debounce`](#discarded-debounce) | critical |
+| 🐍 Ground alarm | [`near-miss-key`](#near-miss-key) | critical |
 | 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
 | 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
 
@@ -128,6 +129,38 @@ const handleScroll = useCallback(() => {
 - a function with the same name is another API, such as Angular signal forms' `debounce(path, ms)`
 
 This rule never asks the model. Over 34,108 files of 21 public repositories it raised no alarm; it catches the bug fixed in vercel/commerce `9b4408c`.
+
+---
+
+## `near-miss-key`
+
+🐍 A call asks an object for a key that the object was never given, and the key is one letter away from one it was given. The key is a plain `string`, so type checking passes; at run time the lookup finds nothing: the wrong model, a missing setting, an error.
+
+**Where it looks**: `receiver.method('some-key')` where `receiver` is a variable defined in your project with an object literal in its initializer (in this file or imported from another). Mangbo follows the variable to that definition, collects the keys written in quotes there (`'artifact-model': ...`), and compares. It raises an alarm only when the key used is not among them and exactly one of them is one edit away (one letter added, removed, changed, or two neighbors swapped).
+
+```ts
+// lib/ai/providers.ts
+export const myProvider = customProvider({
+  languageModels: {
+    'title-model': openai('gpt-4-turbo'),
+    'artifact-model': openai('gpt-4o-mini'),
+  },
+});
+
+// artifacts/code/server.ts
+// 🐍 alarm: myProvider has 'artifact-model', not 'artifacts-model'
+const model = myProvider.languageModel('artifacts-model');
+```
+
+**Stays quiet when**
+
+- the key is defined, or no defined key is one edit away
+- the keys differ only in a digit (`'dall-e-2'` and `'dall-e-3'`) or only in case
+- the key is shorter than 6 characters
+- the defined name is written without quotes (`defaultValues: ...`): those are usually option names, not keys to look up
+- there is no type information to follow the variable
+
+This rule never asks the model. Over about 35,000 files of 20 public repositories it raised no alarm; it catches the bug fixed in vercel/ai-chatbot `95a2af2`.
 
 ---
 

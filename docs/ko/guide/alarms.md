@@ -12,6 +12,7 @@
 | 🐍 땅 경보 | [`unhandled-promise`](#unhandled-promise) | 크리티컬 또는 경미 |
 | 🐍 땅 경보 | [`swallowed-navigation`](#swallowed-navigation) | 크리티컬 |
 | 🐍 땅 경보 | [`discarded-debounce`](#discarded-debounce) | 크리티컬 |
+| 🐍 땅 경보 | [`near-miss-key`](#near-miss-key) | 크리티컬 |
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (흐름 점검) | [흐름 점검](burrow-map.md) | 크리티컬 |
 
@@ -128,6 +129,38 @@ const handleScroll = useCallback(() => {
 - 같은 이름의 다른 API일 때. 예: Angular 시그널 폼의 `debounce(path, ms)`
 
 이 규칙은 모델에 묻지 않습니다. 공개 저장소 21개의 파일 34,108개에서 경보를 내지 않았고, vercel/commerce `9b4408c`에서 고친 버그를 잡습니다.
+
+---
+
+## `near-miss-key`
+
+🐍 객체를 만들 때 넣지 않은 키로 찾는데, 그 키가 넣은 키 하나와 한 글자만 다릅니다. 키가 그냥 `string`이라 타입 검사는 통과하고, 실행하면 찾지 못합니다. 엉뚱한 모델, 빠진 설정, 에러로 이어집니다.
+
+**보는 곳**: `receiver.method('some-key')`에서 `receiver`가 프로젝트 안에서 객체 리터럴을 품은 값으로 정의된 변수일 때입니다(같은 파일이든 다른 파일에서 가져왔든). 망보는 변수를 정의까지 따라가 거기 따옴표로 적힌 키(`'artifact-model': ...`)를 모아 견줍니다. 쓴 키가 그중에 없고, 한 글자 차이(한 글자 더함·뺌·바꿈, 이웃한 두 글자 맞바꿈)인 키가 정확히 하나 있을 때만 경보합니다.
+
+```ts
+// lib/ai/providers.ts
+export const myProvider = customProvider({
+  languageModels: {
+    'title-model': openai('gpt-4-turbo'),
+    'artifact-model': openai('gpt-4o-mini'),
+  },
+});
+
+// artifacts/code/server.ts
+// 🐍 경보: myProvider에는 'artifacts-model'이 없고 'artifact-model'이 있다
+const model = myProvider.languageModel('artifacts-model');
+```
+
+**조용한 경우**
+
+- 정의된 키이거나, 한 글자 차이인 키가 없을 때
+- 숫자만 다르거나(`'dall-e-2'`와 `'dall-e-3'`) 대소문자만 다를 때
+- 키가 6글자보다 짧을 때
+- 정의 쪽 이름이 따옴표 없이 적혔을 때(`defaultValues: ...`). 대개 찾아 쓰는 키가 아니라 옵션 이름입니다
+- 변수를 따라갈 타입 정보가 없을 때
+
+이 규칙은 모델에 묻지 않습니다. 공개 저장소 20개의 파일 약 35,000개에서 경보를 내지 않았고, vercel/ai-chatbot `95a2af2`에서 고친 버그를 잡습니다.
 
 ---
 

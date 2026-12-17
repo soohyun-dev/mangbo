@@ -15,6 +15,7 @@ import { findRedirectSites } from "./sites/redirectSites.ts";
 import type { Site } from "./sites/site.ts";
 import { detectSwallowedNavigation, findSwallowedNavigationSites } from "./swallowedNavigation.ts";
 import { detectDiscardedDebounce, findDiscardedDebounceSites } from "./discardedDebounce.ts";
+import { detectNearMissKeys, findNearMissKeySites } from "./nearMissKey.ts";
 import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
 /** 🦅 보안·유출 / 🐍 크래시·손상 / 🦂 잠복(레이스·누수) */
@@ -98,6 +99,12 @@ export const BUILTIN_RULES: Rule[] = [
     alarm: "ground",
     sites: (sourceFile) => findDiscardedDebounceSites(sourceFile),
     detect: detectWith(detectDiscardedDebounce),
+  },
+  {
+    id: "near-miss-key",
+    alarm: "ground",
+    sites: (sourceFile, { checker }) => findNearMissKeySites(sourceFile, checker),
+    detect: detectWith(detectNearMissKeys),
   },
 ];
 
