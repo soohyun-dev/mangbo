@@ -72,7 +72,7 @@ mangbo review --base=origin/develop
 - **경보 규칙**: 이번에 추가·수정된 줄에 걸친 지점만 봅니다. 원래 있던 코드는 경보하지 않습니다.
 - **흐름 점검**: 변경 전과 후의 프로젝트 전체를 비교해, 이번 변경 때문에 새로 끊긴 곳을 찾습니다. [흐름 점검](burrow-map.md)을 보세요.
 
-**모델 없이.** `--no-model`이거나 Ollama가 꺼져 있거나 모델을 받지 않았으면, 순찰을 건너뛰지 않고 구조로 정하는 것(흐름 점검, `swallowed-navigation`, `discarded-debounce`, 탐지기가 판정하는 지점)을 모두 하고, 모델이 필요해서 확인하지 못한 지점 수를 알립니다. 다른 머신의 Ollama는 Ollama와 같은 `OLLAMA_HOST`(`gpu-box:11434`)로 가리킵니다.
+**모델 없이.** `--no-model`이거나 Ollama가 꺼져 있거나 모델을 받지 않았으면, 순찰을 건너뛰지 않고 구조로 정하는 것(흐름 점검, `swallowed-navigation`, `discarded-debounce`, `near-miss-key`, 탐지기가 판정하는 지점)을 모두 하고, 모델이 필요해서 확인하지 못한 지점 수를 알립니다. 다른 머신의 Ollama는 Ollama와 같은 `OLLAMA_HOST`(`gpu-box:11434`)로 가리킵니다.
 
 **판정 캐시.** 모델 판정은 `~/.cache/mangbo/verdicts`(또는 `$XDG_CACHE_HOME/mangbo/verdicts`)에 남겨 둡니다. 키는 질문 전체입니다: 프롬프트, 모델, 설정, 지점, 파일 전체 내용. 다시 push했을 때 바뀌지 않은 파일의 지점은 다시 묻지 않고, 같은 코드는 언제나 같은 판정을 받습니다. 파일 한 글자나 모델이 바뀌면 새 질문입니다. 30일 동안 쓰지 않은 항목은 지웁니다. `--no-cache`나 `MANGBO_NO_CACHE=1`로 끕니다.
 

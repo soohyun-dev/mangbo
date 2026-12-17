@@ -100,7 +100,7 @@ PR 코멘트(`mangbo pr --post`)에서는 결과에 맞는 망보 그림도 맨 
 
 ## `disabledRules`
 
-끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`, `open-redirect`, `swallowed-navigation`, `discarded-debounce`. 흐름 점검은 끌 수 없습니다.
+끌 기본 규칙의 id입니다: `effect-cleanup`, `unhandled-promise`, `html-injection`, `open-redirect`, `swallowed-navigation`, `discarded-debounce`, `near-miss-key`. 흐름 점검은 끌 수 없습니다.
 
 ```json
 { "disabledRules": ["html-injection"] }
