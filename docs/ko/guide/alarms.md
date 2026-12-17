@@ -13,6 +13,7 @@
 | 🐍 땅 경보 | [`swallowed-navigation`](#swallowed-navigation) | 크리티컬 |
 | 🐍 땅 경보 | [`discarded-debounce`](#discarded-debounce) | 크리티컬 |
 | 🐍 땅 경보 | [`near-miss-key`](#near-miss-key) | 크리티컬 |
+| 🐍 땅 경보 | [`inverted-guard`](#inverted-guard) | 크리티컬 |
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (흐름 점검) | [흐름 점검](burrow-map.md) | 크리티컬 |
 
@@ -161,6 +162,31 @@ const model = myProvider.languageModel('artifacts-model');
 - 변수를 따라갈 타입 정보가 없을 때
 
 이 규칙은 모델에 묻지 않습니다. 공개 저장소 20개의 파일 약 35,000개에서 경보를 내지 않았고, vercel/ai-chatbot `95a2af2`에서 고친 버그를 잡습니다.
+
+---
+
+## `inverted-guard`
+
+🐍 잘못된 값인지 묻는 검사를 거꾸로 부정했습니다. `if (!isInvalidDate(date)) return null;`은 날짜가 *올바를 때* 나가 버립니다. 그래서 아래 코드는 잘못된 날짜일 때만 돌고, 그 날짜를 포맷합니다. 컴포넌트는 올바른 날짜를 한 번도 보여 주지 못하고, 잘못된 날짜에서는 깨집니다.
+
+**보는 곳**: 함수 안의 `if (!isInvalidX(value))`나 `if (!isNotValidX(value))`로, `else`가 없고 안에서 아무것도 돌려주지 않고 나가기만(`return`, `return null`, `return undefined`, `return false`) 할 때입니다. 그 뒤 코드가 `value`를 호출 인자로 넘기거나 속성을 읽어야 경보합니다.
+
+```tsx
+// 🐍 경보: 날짜가 올바르면 나가고, 잘못됐을 때 포맷한다
+if (!isInvalidDate(date)) {
+  return null;
+}
+return <Text>{formatDistanceToNow(date)}</Text>;
+```
+
+**조용한 경우**
+
+- 부정하지 않았거나(`if (isInvalidDate(date)) return null`), 긍정형으로 물을 때(`if (!isValidDate(date))`)
+- 값이 아니라 에러 종류를 가리는 이름일 때(`isInvalidGrantError`)
+- 검사 뒤 코드가 그 값을 쓰지 않거나, `if`에 `else`가 있거나, 나가기 전에 다른 일을 할 때
+- 검사가 인자를 둘 이상 받을 때
+
+이 규칙은 모델에 묻지 않습니다. 공개 저장소 21개의 파일 약 37,000개에서 경보를 내지 않았고, umami `af958b6`에서 고친 버그를 잡습니다.
 
 ---
 
