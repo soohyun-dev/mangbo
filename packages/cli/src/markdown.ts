@@ -148,7 +148,7 @@ export function formatMarkdown(summary: ReviewSummary, link: LocationLink = plai
       [`<details><summary>${text.minorSummary(minor.length)}</summary>`, "", ...items, "", "</details>"].join("\n"),
     );
   }
-  if (summary.review) sections.push(reviewCommentsBlock(summary.review, link, language));
+  if (summary.review?.commented) sections.push(reviewCommentsBlock(summary.review, link, language));
   sections.push(criticalCount > 0 ? text.alarmTotal(criticalCount) : text.allQuiet);
   if (options.state) sections.push(stateComment(options.state));
   return sections.join("\n\n");

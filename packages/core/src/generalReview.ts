@@ -66,7 +66,9 @@ export interface GeneralReview {
   dropped: number;
   /** 검증에서 버린 의견과 이유 (측정·디버깅용) */
   droppedComments?: { comment: ReviewComment; reason: string }[];
-  /** 너무 커서 의견을 묻지 않은 파일 */
+  /** 리뷰 의견을 물었나. 아니면 요약과 파일별 설명만 했다 */
+  commented: boolean;
+  /** 의견을 물었지만 너무 커서(또는 파일이 많아) 건너뛴 파일 */
   skippedFiles: string[];
   elapsedMs: number;
 }
@@ -408,7 +410,7 @@ export async function generalReview(changes: FileChange[], options: GeneralRevie
   );
   for (const [index, change] of reviewable.entries()) {
     if (!reviewed.has(change)) {
-      skippedFiles.push(change.file);
+      if (options.comments !== false) skippedFiles.push(change.file);
       files.push({ file: change.file, change: await describeFile(change, options), added: change.added, removed: change.removed });
     } else {
       const found = await reviewFile(change, options);
@@ -457,6 +459,7 @@ export async function generalReview(changes: FileChange[], options: GeneralRevie
     comments: rankComments(kept, max),
     dropped,
     droppedComments,
+    commented: options.comments !== false,
     skippedFiles,
     elapsedMs: performance.now() - startedAt,
   };

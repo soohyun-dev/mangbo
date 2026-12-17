@@ -163,7 +163,8 @@ function formatGeneralReview(review: GeneralReview, language: Language): string[
   const lines: string[] = [];
   if (review.overview) lines.push("", text.reviewSummaryTitle, `   ${review.overview}`);
   if (review.comments.length === 0) {
-    lines.push("", text.reviewNoComments);
+    // 의견을 묻지 않았으면 "의견 없음"도 말하지 않는다: 살펴본 것처럼 보인다
+    if (review.commented) lines.push("", text.reviewNoComments);
     return lines;
   }
   lines.push("", text.reviewCommentsTitle(review.comments.length));
