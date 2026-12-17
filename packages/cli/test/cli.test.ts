@@ -398,6 +398,7 @@ describe("PR 코멘트: 전반 리뷰", () => {
       files: [{ file: "src/a|b.ts", change: "Guards | input.", added: 2, removed: 1 }],
       comments: [{ file: "src/a.ts", line: 2, category: "bug" as const, importance: "high" as const, body: "Whitespace passes." }],
       dropped: 0,
+      commented: true,
       skippedFiles: [],
       elapsedMs: 0,
     };
@@ -406,5 +407,8 @@ describe("PR 코멘트: 전반 리뷰", () => {
     assert.match(body, /\| `src\/a\\\|b\.ts` <sub>\+2 −1<\/sub> \| Guards \\\| input\. \|/);
     assert.match(body, /### 💬 1 review comment\n- `src\/a\.ts:2` \*\*Bug\*\* · high — Whitespace passes\./);
     assert.match(formatMarkdown({ ...base, review: { ...review, comments: [] } }, plainLocation, { language: "en" }), /💬 No review comments\./);
+    // 의견을 묻지 않았으면(기본) 의견 칸도, "의견 없음"도, 생략 표시도 없다
+    const summaryOnly = formatMarkdown({ ...base, review: { ...review, comments: [], commented: false } }, plainLocation, { language: "en" });
+    assert.doesNotMatch(summaryOnly, /review comment|No review comments|too large/);
   });
 });

@@ -46,4 +46,20 @@ describe("판정 캐시", () => {
     assert.equal(result.elapsedMs, 0);
     assert.equal(asked, 0);
   });
+
+  it("같은 코드면 꺼낸 폴더가 달라도 같은 판정을 쓴다 (mangbo pr은 매번 새 임시 폴더)", async () => {
+    const keys: string[] = [];
+    const cache: VerdictCache = {
+      get: <T>(key: string) => {
+        keys.push(key);
+        return { confirmed: true, votesCast: 3, failureScenario: "cached", elapsedMs: 0 } as T;
+      },
+      set: () => {},
+    };
+    const at = (file: string) => ({ ruleId: "r", alarm: "ground" as const, location: { file, startLine: 1, endLine: 1 }, question: "q" });
+    const options = { model: "none", votes: 3, challenges: 0, temperature: 0.6, cache };
+    await judge(at("/tmp/mangbo-pr-aaa/repo/src/a.ts"), "x", options);
+    await judge(at("/tmp/mangbo-pr-bbb/repo/src/a.ts"), "x", options);
+    assert.equal(keys[0], keys[1]);
+  });
 });

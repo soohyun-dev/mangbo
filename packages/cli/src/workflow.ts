@@ -53,6 +53,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
+  # With contents: write, Mangbo also resolves the line comments of alarms fixed by a later push.
+  # With read it only answers them.
   contents: read
   pull-requests: write
 

@@ -53,7 +53,7 @@ describe("리뷰 의견 줄 코멘트", () => {
   const review = {
     overview: "o",
     files: [],
-    dropped: 0,
+    dropped: 0, commented: true,
     skippedFiles: [],
     elapsedMs: 0,
     comments: [
