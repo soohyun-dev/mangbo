@@ -11,6 +11,7 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 | 🦅 Sky alarm | [`open-redirect`](#open-redirect) | critical |
 | 🐍 Ground alarm | [`unhandled-promise`](#unhandled-promise) | critical or minor |
 | 🐍 Ground alarm | [`swallowed-navigation`](#swallowed-navigation) | critical |
+| 🐍 Ground alarm | [`discarded-debounce`](#discarded-debounce) | critical |
 | 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
 | 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
 
@@ -105,6 +106,28 @@ try {
 - the call is after the `try/catch`, in a `try` with only `finally`, or inside a callback defined in the `try`
 
 This rule never asks the model: the `catch` block decides it.
+
+---
+
+## `discarded-debounce`
+
+🐍 `debounce()` and `throttle()` don't call the function they wrap: they return a new function, and the wrapped code only runs when that one is called. Throw it away and the wrapped code never runs: a scroll handler that never updates, a search box that never searches.
+
+**Where it looks**: a `debounce(...)` or `throttle(...)` call whose result is discarded (a statement on its own), or a `useCallback(() => debounce(...))` that only returns a new one on every call. Only when it is clearly the function-wrapping kind: imported from lodash, lodash-es, `lodash.debounce`, throttle-debounce, es-toolkit and the like, called as `_.debounce`/`lodash.debounce`, or wrapping a function literal.
+
+```tsx
+// 🐍 alarm: the debounced function is created and thrown away
+const handleScroll = useCallback(() => {
+  debounce(() => setHasScrolled(window.scrollY > 0), 100);
+}, []);
+```
+
+**Stays quiet when**
+
+- the returned function is kept and called: `useMemo(() => debounce(...), [])`, `useRef(debounce(...))`, `const run = debounce(...)`, `useCallback(debounce(...), [])`, `debounce(...)()`
+- a function with the same name is another API, such as Angular signal forms' `debounce(path, ms)`
+
+This rule never asks the model. Over 34,108 files of 21 public repositories it raised no alarm; it catches the bug fixed in vercel/commerce `9b4408c`.
 
 ---
 

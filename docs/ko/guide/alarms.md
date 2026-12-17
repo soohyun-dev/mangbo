@@ -11,6 +11,7 @@
 | 🦅 하늘 경보 | [`open-redirect`](#open-redirect) | 크리티컬 |
 | 🐍 땅 경보 | [`unhandled-promise`](#unhandled-promise) | 크리티컬 또는 경미 |
 | 🐍 땅 경보 | [`swallowed-navigation`](#swallowed-navigation) | 크리티컬 |
+| 🐍 땅 경보 | [`discarded-debounce`](#discarded-debounce) | 크리티컬 |
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (흐름 점검) | [흐름 점검](burrow-map.md) | 크리티컬 |
 
@@ -105,6 +106,28 @@ try {
 - `try/catch` 뒤에서 부르거나, `finally`만 있는 `try`, `try` 안에서 정의한 콜백 안에서 부르는 경우
 
 이 규칙은 모델에 묻지 않습니다. `catch` 블록을 보면 정해집니다.
+
+---
+
+## `discarded-debounce`
+
+🐍 `debounce()`와 `throttle()`은 감싼 함수를 부르지 않고 새 함수를 돌려줍니다. 감싼 코드는 그 새 함수를 불러야 돕니다. 돌려받은 함수를 버리면 감싼 코드는 한 번도 돌지 않습니다. 스크롤 핸들러가 상태를 바꾸지 않거나, 검색창이 검색하지 않습니다.
+
+**보는 곳**: 결과를 버리는(문장 하나로 끝나는) `debounce(...)`·`throttle(...)` 호출, 부를 때마다 새 함수를 돌려주기만 하는 `useCallback(() => debounce(...))`. 함수를 감싸는 종류가 분명할 때만 봅니다. lodash, lodash-es, `lodash.debounce`, throttle-debounce, es-toolkit 등에서 가져왔거나, `_.debounce`·`lodash.debounce`로 부르거나, 함수 리터럴을 감쌀 때입니다.
+
+```tsx
+// 🐍 경보: debounce한 함수를 만들고 바로 버린다
+const handleScroll = useCallback(() => {
+  debounce(() => setHasScrolled(window.scrollY > 0), 100);
+}, []);
+```
+
+**조용한 경우**
+
+- 돌려받은 함수를 보관하고 부를 때: `useMemo(() => debounce(...), [])`, `useRef(debounce(...))`, `const run = debounce(...)`, `useCallback(debounce(...), [])`, `debounce(...)()`
+- 같은 이름의 다른 API일 때. 예: Angular 시그널 폼의 `debounce(path, ms)`
+
+이 규칙은 모델에 묻지 않습니다. 공개 저장소 21개의 파일 34,108개에서 경보를 내지 않았고, vercel/commerce `9b4408c`에서 고친 버그를 잡습니다.
 
 ---
 
