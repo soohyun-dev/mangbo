@@ -200,7 +200,9 @@ Claim: ${failureScenario}`;
 export async function judge(candidate: Candidate, code: string, options: JudgeOptions): Promise<JudgeResult> {
   const { cache } = options;
   if (!cache) return judgeNow(candidate, code, options);
-  const key = cacheKey("judge", JUDGE_PROMPT, CHALLENGE_PROMPT, options.model, options.votes, options.challenges, options.temperature, candidate, code);
+  // 파일 경로는 뺀다: `mangbo pr`은 PR마다 새 임시 폴더에 꺼내므로 경로가 들어가면 같은 코드라도 매번 다시 묻는다
+  const { file: _file, ...where } = candidate.location;
+  const key = cacheKey("judge", JUDGE_PROMPT, CHALLENGE_PROMPT, options.model, options.votes, options.challenges, options.temperature, { ...candidate, location: where }, code);
   const cached = cache.get<JudgeResult>(key);
   if (cached) return { ...cached, elapsedMs: 0 };
   const result = await judgeNow(candidate, code, options);

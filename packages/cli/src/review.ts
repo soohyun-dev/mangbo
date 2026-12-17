@@ -264,6 +264,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   let siteCount = 0;
   let elapsedMs = 0;
   let unasked = 0;
+  let unjudged = 0;
 
   const burrow: BurrowFindings = { breaks: [], notices: [] };
   const flows = options.flows ?? [];
@@ -275,6 +276,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     alarms.push(...found.alarms);
     siteCount += found.siteCount;
     unasked += found.unasked;
+    unjudged += found.unjudged;
     elapsedMs += found.elapsedMs;
     const breaks = typedBreaks(projects, config, options.base, changedFiles, flows, language);
     burrow.breaks.push(...breaks.breaks);
@@ -289,6 +291,17 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
         {
           en: `Patrolled without a model: ${unasked} ${unasked === 1 ? "spot needs" : "spots need"} the model's verdict and ${unasked === 1 ? "was" : "were"} not checked. Structure-based checks and the Burrow Map ran as usual.`,
           ko: `모델 없이 순찰했다: 모델 판정이 필요한 지점 ${unasked}곳은 확인하지 못했다. 구조로 확정하는 점검과 흐름 점검은 그대로 했다.`,
+        },
+        language,
+      ),
+    );
+  }
+  if (unjudged > 0) {
+    burrow.notices.push(
+      inLanguage(
+        {
+          en: `The model's answer was unusable (a timeout or cut-off output) for ${unjudged} ${unjudged === 1 ? "spot" : "spots"}, so ${unjudged === 1 ? "it was" : "they were"} not judged. Run again to check ${unjudged === 1 ? "it" : "them"}.`,
+          ko: `모델 답이 깨져(시간 초과, 잘린 출력) 지점 ${unjudged}곳은 판정하지 못했다. 다시 돌리면 확인한다.`,
         },
         language,
       ),
@@ -322,6 +335,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     alarms,
     burrowBreaks,
     notices: burrow.notices,
+    unjudged,
     review: general,
     elapsedMs: elapsedMs + (general?.elapsedMs ?? 0),
   };
@@ -336,6 +350,8 @@ function breakIgnored(root: string, item: BurrowBreak): boolean {
 
 interface ProjectReview {
   unasked: number;
+  /** 모델 답이 깨져(시간 초과 등) 판정하지 못한 지점 */
+  unjudged: number;
   alarms: FileAlarm[];
   siteCount: number;
   elapsedMs: number;
@@ -354,6 +370,7 @@ async function reviewProject(
   let siteCount = 0;
   let elapsedMs = 0;
   let unasked = 0;
+  let unjudged = 0;
   for (const [file, ranges] of files) {
     const path = join(root, file);
     // 바뀐 파일에서 부르는 함수의 정의를 다른 파일까지 따라가기 위한 프로젝트 Program
@@ -379,6 +396,7 @@ async function reviewProject(
     );
 
     siteCount += assessments.length;
+    unjudged += assessments.filter((assessment) => assessment.invalidOutput).length;
     elapsedMs += assessments.reduce((sum, assessment) => sum + assessment.elapsedMs, 0);
     for (const assessment of assessments.filter((candidate) => candidate.confirmed)) {
       // 모델은 영어로 설명한다. 한국어 보고일 때만 다듬는다
@@ -386,5 +404,5 @@ async function reviewProject(
       alarms.push({ file, assessment: { ...assessment, failureScenario: report } });
     }
   }
-  return { alarms, siteCount, elapsedMs, unasked };
+  return { alarms, siteCount, elapsedMs, unasked, unjudged };
 }

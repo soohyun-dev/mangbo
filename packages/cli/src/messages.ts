@@ -70,7 +70,9 @@ export interface Messages {
   inlinePosted: (count: number) => string;
   inlineFailed: (reason: string) => string;
   threadResolved: (commit: string) => string;
-  threadsResolved: (count: number) => string;
+  threadsResolved: (replied: number, resolved: number) => string;
+  threadsNotClosed: (reason: string) => string;
+  followUpFailed: (reason: string) => string;
   sinceLastPatrol: (commit: string, resolved: number, added: number) => string;
   inlineReviewBody: (count: number) => string;
   inlineSilence: (ruleId: string) => string;
@@ -152,7 +154,9 @@ const ko: Messages = {
   posted: (pr, created) => `📮 PR #${pr}에 보초 일지를 ${created ? "남겼다" : "갱신했다"}.`,
   inlinePosted: (count) => `📌 코멘트 ${count}건을 해당 줄에 달았다.`,
   threadResolved: (commit) => `✅ ${commit}에서 고쳐졌다. 이번 순찰에서는 이 경보가 나오지 않는다.`,
-  threadsResolved: (count) => `✅ 고쳐진 경보 ${count}건의 줄 코멘트를 닫았다.`,
+  threadsResolved: (replied, resolved) => `✅ 고쳐진 경보 ${replied}건의 줄 코멘트에 답했다${resolved === replied ? "고 닫았다" : resolved > 0 ? ` (${resolved}건은 닫음)` : ""}.`,
+  threadsNotClosed: (reason) => `✅ 스레드는 닫지 못했다 (${reason}). 답은 남았고, 다음 push에서 다시 달지 않는다.`,
+  followUpFailed: (reason) => `🔁 고쳐진 경보의 줄 코멘트를 확인하지 못했다 (${reason}). 보고 코멘트에는 변화가 적혀 있다.`,
   sinceLastPatrol: (commit, resolved, added) => `🔁 지난 순찰(${commit}) 이후: ${[resolved > 0 ? `✅ ${resolved}건 고쳐짐` : "", added > 0 ? `🆕 ${added}건 새로 생김` : ""].filter(Boolean).join(", ") || "막는 문제 변화 없음"}`,
   inlineFailed: (reason) => `📌 줄 코멘트는 달지 못했다 (${reason}). 보고 코멘트에는 모두 있다.`,
   inlineReviewBody: (count) => `망보: 바뀐 줄에 코멘트 ${count}건 (경보·리뷰 의견). 전체 보고는 PR 코멘트에 있다.`,
@@ -236,7 +240,9 @@ const en: Messages = {
   posted: (pr, created) => `📮 ${created ? "Posted" : "Updated"} the patrol report on PR #${pr}.`,
   inlinePosted: (count) => `📌 Put ${count} ${count === 1 ? "comment" : "comments"} on the lines.`,
   threadResolved: (commit) => `✅ Fixed in ${commit}. This patrol no longer raises this alarm.`,
-  threadsResolved: (count) => `✅ Closed the line comments of ${count} fixed ${count === 1 ? "alarm" : "alarms"}.`,
+  threadsResolved: (replied, resolved) => `✅ Answered the line comments of ${replied} fixed ${replied === 1 ? "alarm" : "alarms"}${resolved === replied ? " and resolved them" : resolved > 0 ? ` (${resolved} resolved)` : ""}.`,
+  threadsNotClosed: (reason) => `✅ Could not resolve the threads (${reason}). The answers are posted and won't be repeated on the next push.`,
+  followUpFailed: (reason) => `🔁 Could not check the line comments of fixed alarms (${reason}). The report comment still shows what changed.`,
   sinceLastPatrol: (commit, resolved, added) => `🔁 Since the last patrol (${commit}): ${[resolved > 0 ? `✅ ${resolved} fixed` : "", added > 0 ? `🆕 ${added} new` : ""].filter(Boolean).join(", ") || "no change in blocking issues"}`,
   inlineFailed: (reason) => `📌 Could not put comments on the lines (${reason}). The report comment has everything.`,
   inlineReviewBody: (count) => `Mangbo: ${count} ${count === 1 ? "comment" : "comments"} on changed lines (alarms and review comments). The full report is in the PR comment.`,

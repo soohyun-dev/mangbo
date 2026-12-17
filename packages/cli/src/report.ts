@@ -34,6 +34,8 @@ export interface ReviewSummary {
   burrowBreaks: BurrowBreak[];
   /** 경보가 아닌 안내 (예: 흐름 설정이 코드와 맞지 않음). push를 막지 않는다 */
   notices?: string[];
+  /** 모델 답이 깨져 판정하지 못한 지점 수. 있으면 "고쳐졌다"고 판단하지 않는다 */
+  unjudged?: number;
   /** 전반 리뷰: PR 요약·파일별 설명·리뷰 의견. push를 막지 않는다 */
   review?: GeneralReview;
   elapsedMs: number;
