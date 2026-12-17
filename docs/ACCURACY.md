@@ -156,6 +156,17 @@ First pass 1 of 7, after fixes 3 of 7. Of the 4 still missed, 2 come from the me
 
 The two fixes also found a new real bug in umami's SSO page, which pushes a `url` query value unchecked.
 
+### 6. Review comments: why they are experimental
+
+[Review](guide/review.md) comments are measured the same way: 16 small bug fixes from ai-chatbot, commerce, react-hook-form and umami, each picked because the bug shows in the changed code alone. Each fix is reversed so the bug appears as added lines, and the fixed code is hidden. A case counts as found when a comment lands within 2 lines of the bug.
+
+| `qwen3.5:9b`, 16 GB Mac | Found |
+|---|---|
+| Default (3 reviews, 2 votes, then a check) | 2 of 16 |
+| Same, plus the definitions of imported names the changed lines use | 2 of 16 |
+
+The same setup found a different 0 to 3 of the first 8 cases on different runs. A 9B model reviewing freely is too unstable to turn on by default, and showing it more code did not help. Comments stay experimental until a model or method clears this bar.
+
 ## Model comparison
 
 The same pipeline with only the model swapped (4 bugs + 4 tricky healthy cases per rule, 24 cases, detectors off, average of 3 runs).
@@ -195,6 +206,9 @@ node packages/eval/pr-replay/run.ts <clone> <work folder> --in-place --branch=ma
 
 # bug-fix replay (recall): repositories are cloned into <work folder>
 node packages/eval/fix-replay/run.ts <work folder>
+
+# review comment recall (16 cases); --server to try a model on another machine
+node packages/eval/review-replay/run.ts <work folder> [--model=<name>] [--server=<url>]
 
 # verdict benchmark (24 cases)
 node packages/eval/m0/run.ts qwen3.5:9b --runs=3
