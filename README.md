@@ -102,6 +102,7 @@ Mangbo answers in your system language (English or Korean). Pass `--lang=en` or 
 | 🦅 Sky | [`open-redirect`](docs/guide/alarms.md#open-redirect) | `redirect(searchParams.get("next"))` with no check |
 | 🐍 Ground | [`unhandled-promise`](docs/guide/alarms.md#unhandled-promise) | A request that can fail, with nobody handling it, so the screen stays loading |
 | 🐍 Ground | [`swallowed-navigation`](docs/guide/alarms.md#swallowed-navigation) | `redirect()` inside a `try` whose `catch` swallows it, so the page never moves |
+| 🐍 Ground | [`discarded-debounce`](docs/guide/alarms.md#discarded-debounce) | a `debounce()`d function created and thrown away, so the wrapped code never runs |
 | 🦂 Lurking | [`effect-cleanup`](docs/guide/alarms.md#effect-cleanup) | A listener, subscription or interval set in `useEffect` and never removed |
 | 🐍 Ground | [Burrow Map](docs/guide/burrow-map.md) | A renamed field breaks 16 other files · a deleted page is still linked · a function passed from a server to a client component |
 
@@ -205,7 +206,7 @@ Silence it where it is: `// mangbo-ignore` at the end of the line, or `// mangbo
 <details>
 <summary><strong>What if I don't have Ollama, or a GPU?</strong></summary>
 
-Mangbo still patrols. Without a model (`--no-model`, Ollama not running, or the model not pulled) it runs everything that is decided by structure: the Burrow Map, `swallowed-navigation`, and every spot a detector can settle. Spots that need the model's verdict are counted and listed as not checked, never guessed. Point at Ollama on another machine with `OLLAMA_HOST`, as with Ollama itself.
+Mangbo still patrols. Without a model (`--no-model`, Ollama not running, or the model not pulled) it runs everything that is decided by structure: the Burrow Map, `swallowed-navigation`, `discarded-debounce`, and every spot a detector can settle. Spots that need the model's verdict are counted and listed as not checked, never guessed. Point at Ollama on another machine with `OLLAMA_HOST`, as with Ollama itself.
 </details>
 
 <details>

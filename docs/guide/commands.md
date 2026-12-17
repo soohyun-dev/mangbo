@@ -73,7 +73,7 @@ What gets patrolled:
 - **Alarm rules** look only at spots that overlap lines added or changed in this change. Code that was already there is never flagged.
 - **Burrow Map** compares the whole project before and after the change to find what this change newly broke. See [Burrow Map](burrow-map.md).
 
-**Without a model.** With `--no-model`, or when Ollama is not running or the model is not pulled, Mangbo does not skip the patrol. It runs everything decided by structure (the Burrow Map, `swallowed-navigation`, spots a detector settles) and reports how many spots needed the model and were not checked. Ollama on another machine: set `OLLAMA_HOST` (`gpu-box:11434`), as for Ollama itself.
+**Without a model.** With `--no-model`, or when Ollama is not running or the model is not pulled, Mangbo does not skip the patrol. It runs everything decided by structure (the Burrow Map, `swallowed-navigation`, `discarded-debounce`, spots a detector settles) and reports how many spots needed the model and were not checked. Ollama on another machine: set `OLLAMA_HOST` (`gpu-box:11434`), as for Ollama itself.
 
 **Verdict cache.** A model verdict is kept in `~/.cache/mangbo/verdicts` (or `$XDG_CACHE_HOME/mangbo/verdicts`), keyed by the whole question: the prompts, model, settings, the spot, and the full text of the file. When you push again and a file has not changed, its spots are not asked again, and the same code always gets the same verdict. Change one character of the file, or the model, and it is a new question. Entries unused for 30 days are removed. Turn it off with `--no-cache` or `MANGBO_NO_CACHE=1`.
 
