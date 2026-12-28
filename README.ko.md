@@ -27,6 +27,7 @@
   <a href="docs/ko/guide/alarms.md">경보</a> ·
   <a href="docs/ko/guide/burrow-map.md">흐름 점검</a> ·
   <a href="docs/ko/guide/review.md">리뷰</a> ·
+  <a href="docs/ko/guide/agents.md">코딩 에이전트</a> ·
   <a href="docs/ko/guide/how-it-works.md">동작 방식</a> ·
   <a href="docs/ko/ACCURACY.md">정확도</a>
 </p>
@@ -161,6 +162,14 @@ PR마다 보고 코멘트 하나가 달리고 커밋을 올릴 때마다 갱신�
 </table>
 
 사진 없이 담백한 보고를 원하면 설정 파일에 `"persona": false`를 넣으세요.
+
+## 코딩 에이전트에서 쓰기
+
+```sh
+npx mangbo init --skill
+```
+
+[Claude Code 스킬](docs/ko/guide/agents.md)을 씁니다. 에이전트가 코드를 고친 뒤 `mangbo review --json --untracked`를 돌리고, 막는 경보를 고치고, 다시 돌린 다음에 끝났다고 말하게 합니다. Codex, Cursor 등 다른 에이전트도 같은 파일을 따르면 됩니다. JSON에는 경보마다 파일, 줄, 규칙, 심각도, 그리고 코드 구조로 정했는지 모델이 정했는지가 들어 있습니다.
 
 ## 얼마나 정확한가
 

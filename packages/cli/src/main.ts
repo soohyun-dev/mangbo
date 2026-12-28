@@ -3,6 +3,8 @@
  * 망보 CLI
  *   mangbo init [--model=qwen3.5:9b] [--uninstall]   Ollama·모델 확인, push 전 훅 설치
  *   mangbo init --github                              PR마다 망보를 돌리는 GitHub Actions 워크플로 작성
+ *   mangbo init --skill                               코드를 고친 에이전트가 망보를 돌리게 하는 스킬 작성
+ *   mangbo review --json --untracked                  에이전트용: 새 파일까지, 결과는 JSON 하나
  *   mangbo review [--base=main] [--model=qwen3.5:9b] [--keep-model]
  *   mangbo pr <번호> [--post] [--model=qwen3.5:9b]      GitHub PR을 순찰하고, --post면 코멘트로 게시
  * 모든 명령은 --lang=en|ko 로 보고 언어를 고를 수 있다 (기본: 설정 → 시스템 언어)
@@ -18,12 +20,14 @@ import { type MangboConfig, readConfig, type ReviewSettings } from "./config.ts"
 import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { installWorkflow, RUNNER_LABEL, WORKFLOW_PATH } from "./workflow.ts";
+import { installSkill, SKILL_PATH } from "./skill.ts";
 import { relaunchWithLargerHeap } from "./heap.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
 import { failureReason, inlineComments, postInlineComments, resolveFixedThreads } from "./inline.ts";
 import { blockingKeys, comparePatrols, readState } from "./followUp.ts";
 import { activeRules, loadPluginRules, PluginError } from "./plugins.ts";
 import { checkoutPullRequest, postReport, previousReport, pullRequestInfo, sourceLines } from "./pullRequest.ts";
+import { JSON_SCHEMA, jsonReport } from "./json.ts";
 import { blocksPush, formatReport } from "./report.ts";
 import { review } from "./review.ts";
 import { recordPatrol } from "./streak.ts";
@@ -109,22 +113,29 @@ async function runReview(args: string[]): Promise<number> {
   const text = messages(language);
   const model = flag(args, "model") ?? config.model ?? DEFAULT_MODEL;
   const fromHook = args.includes("--hook");
+  // --json: 표준 출력에는 JSON 하나만. 진행 안내·경고는 표준 에러로 보낸다
+  const json = args.includes("--json");
+  const print = console.log;
+  if (json) console.log = console.error;
   try {
     const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
     const rules = await rulesFor(repoRoot, config, language);
     const offline = await patrolsOffline(args, model, text, config.review.model);
-    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, ignore: config.ignore, language, cache: verdictCache(args), offline, generalReview: generalReviewFor(args, config.review.local && !fromHook, config.review, text) });
+    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, ignore: config.ignore, language, cache: verdictCache(args), offline, untracked: args.includes("--untracked"), generalReview: generalReviewFor(args, config.review.local && !fromHook, config.review, text) });
     const blocked = blocksPush(summary);
     // 무경보 연속 기록은 실제 push 전 순찰만 센다
     const streak = fromHook ? recordPatrol(repoRoot, !blocked) : undefined;
-    console.log(formatReport(summary, { persona: config.persona, streak, language }));
+    if (json) print(JSON.stringify(jsonReport(summary), null, 2));
+    else console.log(formatReport(summary, { persona: config.persona, streak, language }));
     return blocked ? 1 : 0;
   } catch (error) {
     if (!(error instanceof ModelUnavailableError)) throw error;
     // 보초가 자리를 비웠다고 push까지 막지는 않는다
     console.log(`📡 ${text.modelUnreachable(error.baseUrl)}. ${text.patrolSkipped}`);
+    if (json) print(JSON.stringify({ schema: JSON_SCHEMA, error: text.modelUnreachable(error.baseUrl) }, null, 2));
     return fromHook ? 0 : 2;
   } finally {
+    console.log = print;
     // 16GB 맥에서 다른 작업과 같이 쓰도록, 리뷰가 끝나면 모델을 바로 내린다.
     if (!args.includes("--keep-model")) await unloadModel(model).catch(() => {});
   }
@@ -170,6 +181,13 @@ async function runInit(args: string[]): Promise<number> {
   const language = languageFor(args, readConfig(repoRoot));
   const text = messages(language);
   if (args.includes("--github")) return initGitHub(repoRoot, args, language);
+  if (args.includes("--skill")) {
+    // 에이전트용 스킬만 쓴다: 훅·모델은 건드리지 않는다
+    const plan = installSkill(repoRoot);
+    if (plan.action === "skip") console.log(text.skillSkipped(SKILL_PATH));
+    else console.log(`${text.skillWritten(SKILL_PATH, plan.updated)}\n${text.skillNextSteps}`);
+    return 0;
+  }
   if (args.includes("--uninstall")) {
     console.log(uninstallHook(repoRoot) ? text.hookRemoved : text.noHook);
     return 0;

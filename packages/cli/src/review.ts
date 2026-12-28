@@ -45,6 +45,8 @@ export interface ReviewOptions {
   offline?: boolean;
   /** 모델 판정 캐시. 없으면 매번 묻는다 */
   cache?: VerdictCache;
+  /** 아직 git에 넣지 않은 새 파일도 순찰한다. 커밋 전에 돌리는 에이전트용 */
+  untracked?: boolean;
   /** 전반 리뷰(요약·리뷰 의견)도 할지. 모델 없이 순찰할 때는 하지 않는다 */
   generalReview?: { comments: boolean; maxComments: number; model?: string; onProgress?: (done: number, total: number) => void };
 }
@@ -255,10 +257,10 @@ function overlapsChange(site: Site, ranges: LineRange[]): boolean {
 export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   const language = options.language ?? "ko";
   const root = realpathSync(options.cwd);
-  const changed = changedLinesSince(options.base, root);
+  const changed = changedLinesSince(options.base, root, options.untracked);
   const ignored = pathMatcher(options.ignore ?? []);
   const files = [...changed].filter(([file]) => REVIEWABLE.test(file) && !SKIPPED.test(file) && !ignored(file));
-  const changedFiles = changedFilesSince(options.base, root);
+  const changedFiles = changedFilesSince(options.base, root, options.untracked);
   const projects = new Projects(root, [...new Set([...files.map(([file]) => file), ...changedFiles])].map((file) => join(root, file)));
   const alarms: FileAlarm[] = [];
   let siteCount = 0;
@@ -312,7 +314,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
   const general =
     options.generalReview && !options.offline
       ? await generalReview(
-          fileDiffsSince(options.base, root).filter((change) => !ignored(change.file)),
+          fileDiffsSince(options.base, root, 10, options.untracked).filter((change) => !ignored(change.file)),
           {
             model: options.generalReview.model ?? options.model,
             language,
@@ -336,6 +338,7 @@ export async function review(options: ReviewOptions): Promise<ReviewSummary> {
     burrowBreaks,
     notices: burrow.notices,
     unjudged,
+    unasked,
     review: general,
     elapsedMs: elapsedMs + (general?.elapsedMs ?? 0),
   };

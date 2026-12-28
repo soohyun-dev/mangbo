@@ -27,6 +27,7 @@
   <a href="docs/guide/alarms.md">Alarms</a> ·
   <a href="docs/guide/burrow-map.md">Burrow Map</a> ·
   <a href="docs/guide/review.md">Review</a> ·
+  <a href="docs/guide/agents.md">Coding agents</a> ·
   <a href="docs/guide/how-it-works.md">How it works</a> ·
   <a href="docs/ACCURACY.md">Accuracy</a>
 </p>
@@ -161,6 +162,14 @@ Mangbo's face at the top of the comment tells you the result at a glance:
 </table>
 
 Set `"persona": false` in the config file for a plain report without the pictures.
+
+## Use it from your coding agent
+
+```sh
+npx mangbo init --skill
+```
+
+Writes a [Claude Code skill](docs/guide/agents.md) that has the agent run `mangbo review --json --untracked` after it edits code, fix blocking alarms, and run it again before it says it is done. Codex, Cursor and other agents can follow the same file. The JSON lists each alarm with file, line, rule, severity and whether the code structure or the model decided it.
 
 ## How accurate is it?
 

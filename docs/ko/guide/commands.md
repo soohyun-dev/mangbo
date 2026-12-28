@@ -22,6 +22,7 @@ mangbo init
 mangbo init --model=qwen3:14b
 mangbo init --uninstall
 mangbo init --github     # 대신 PR마다 리뷰 (아래)
+mangbo init --skill      # 코딩 에이전트가 망보를 돌리게 (코딩 에이전트 참고)
 ```
 
 | 옵션 | 기본값 | 설명 |
@@ -29,6 +30,7 @@ mangbo init --github     # 대신 PR마다 리뷰 (아래)
 | `--model` | `qwen3.5:9b` | 확인할 모델. 기본값이 아니면 훅 명령에도 기록됩니다 |
 | `--uninstall` | | 망보가 설치한 훅만 지웁니다 |
 | `--github` | | 훅 대신, PR마다 리뷰하는 GitHub Actions 워크플로를 씁니다 |
+| `--skill` | | 코딩 에이전트가 코드를 고친 뒤 망보를 돌리도록 `.claude/skills/mangbo/SKILL.md`를 씁니다. [코딩 에이전트](agents.md) 참고 |
 
 - 비교 기준은 `origin/HEAD`가 가리키는 브랜치(보통 `origin/main`)로 정해집니다.
 - 이미 다른 pre-push 훅이 있거나 `core.hooksPath`를 다른 도구가 관리하면 덮어쓰지 않고, 직접 넣을 명령을 출력합니다.
@@ -66,6 +68,8 @@ mangbo review --base=origin/develop
 | `--no-model` | | 모델 없이 순찰합니다: 구조로 확정하는 점검과 흐름 점검만 (아래 참고) |
 | `--server` | 이 머신의 Ollama | 모델 서버 주소. `…/v1`이면 OpenAI 호환. [설정 › server](configuration.md#server) 참고 |
 | `--review` | | 요약과 리뷰 의견도 씁니다([리뷰](review.md) 참고). 여기서는 기본 꺼짐, 훅에서는 하지 않습니다 |
+| `--untracked` | | 아직 git에 넣지 않은 새 파일도 순찰합니다. 커밋 전에 돌리는 에이전트용 |
+| `--json` | | 보고 대신 표준 출력에 JSON 하나를 씁니다. [코딩 에이전트](agents.md#json) 참고 |
 
 순찰 범위:
 
