@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSON_SCHEMA, type JsonReport } from "../src/json.ts";
-import { SKILL_PATH, SKILL_TEXT } from "../src/skill.ts";
+import { SETTINGS_PATH, SKILL_PATH, SKILL_TEXT, STOP_HOOK_COMMAND, withStopHook } from "../src/agent.ts";
 
 const MAIN = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const dirs: string[] = [];
@@ -92,17 +92,79 @@ describe("review --untracked: 아직 git에 넣지 않은 새 파일", () => {
   });
 });
 
-describe("init --skill: 에이전트 스킬", () => {
-  it("스킬을 쓰고, 다시 쓰면 갱신하고, 남이 쓴 파일은 건드리지 않는다", () => {
+describe("init --agent: 에이전트 스킬과 Claude Code Stop 훅", () => {
+  it("스킬과 훅을 쓰고, 다시 쓰면 갱신하고, 남이 쓴 스킬은 건드리지 않는다", () => {
     const dir = repo({ "a.ts": "" }, {});
-    const init = () => spawnSync(process.execPath, [MAIN, "init", "--skill", "--lang=en"], { cwd: dir, encoding: "utf8" });
-    assert.match(init().stdout, /Wrote the agent skill: \.claude\/skills\/mangbo\/SKILL\.md/);
-    const path = join(dir, SKILL_PATH);
-    assert.equal(readFileSync(path, "utf8"), SKILL_TEXT);
+    const init = () => spawnSync(process.execPath, [MAIN, "init", "--agent", "--lang=en"], { cwd: dir, encoding: "utf8" }).stdout;
+    const first = init();
+    assert.match(first, /Wrote the agent skill: \.claude\/skills\/mangbo\/SKILL\.md/);
+    assert.match(first, /Added the Claude Code Stop hook to \.claude\/settings\.json/);
+    assert.equal(readFileSync(join(dir, SKILL_PATH), "utf8"), SKILL_TEXT);
     assert.match(SKILL_TEXT, /^---\nname: mangbo\ndescription: .+\n---\n/);
-    assert.match(init().stdout, /Rewrote/);
-    writeFileSync(path, "my own skill");
-    assert.match(init().stdout, /left alone/);
-    assert.equal(readFileSync(path, "utf8"), "my own skill");
+    const second = init();
+    assert.match(second, /Rewrote/);
+    assert.match(second, /already in/);
+    const settings = JSON.parse(readFileSync(join(dir, SETTINGS_PATH), "utf8"));
+    assert.equal(settings.hooks.Stop.length, 1);
+    writeFileSync(join(dir, SKILL_PATH), "my own skill");
+    assert.match(init(), /left alone/);
+    assert.equal(readFileSync(join(dir, SKILL_PATH), "utf8"), "my own skill");
+  });
+
+  it("다른 설정과 다른 훅은 그대로 두고 Stop 훅만 더한다. JSON이 아니면 건드리지 않는다", () => {
+    const existing = JSON.stringify({ permissions: { allow: ["Bash(npm test)"] }, hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }], PreToolUse: [] } });
+    const merged = JSON.parse(withStopHook(existing) as string);
+    assert.deepEqual(merged.permissions, { allow: ["Bash(npm test)"] });
+    assert.deepEqual(merged.hooks.PreToolUse, []);
+    assert.deepEqual(merged.hooks.Stop.map((group: { hooks: { command: string }[] }) => group.hooks[0]!.command), ["say done", STOP_HOOK_COMMAND]);
+    assert.equal(withStopHook(JSON.stringify(merged)), undefined);
+    assert.equal(withStopHook("{ not json"), "invalid");
+    assert.equal(withStopHook("[]"), "invalid");
+  });
+});
+
+describe("stop-hook: 에이전트가 끝내려 할 때", () => {
+  const hook = (dir: string, input: object) =>
+    spawnSync(process.execPath, [MAIN, "stop-hook", "--no-model", "--lang=en"], { cwd: dir, input: JSON.stringify({ cwd: dir, ...input }), encoding: "utf8" });
+  const buggy = () =>
+    repo(
+      { "tsconfig.json": CONFIG, "src/date.ts": "export const isInvalidDate = (d: Date) => Number.isNaN(d.getTime());\n" },
+      { "src/age.ts": 'import { isInvalidDate } from "./date";\nexport function age(date: Date) {\n  if (!isInvalidDate(date)) return null;\n  return date.getTime();\n}\n' },
+    );
+
+  it("막는 경보가 있으면 종료 코드 2와 표준 에러로 돌려준다 (새 파일도 본다)", () => {
+    const run = hook(buggy(), {});
+    assert.equal(run.status, 2);
+    assert.match(run.stderr, /^Mangbo found blocking problems/);
+    assert.match(run.stderr, /- src\/age\.ts:3 \[inverted-guard\]/);
+    assert.equal(run.stdout, "");
+  });
+
+  it("이미 한 번 돌려보냈으면(stop_hook_active) 다시 붙잡지 않는다", () => {
+    assert.equal(hook(buggy(), { stop_hook_active: true }).status, 0);
+  });
+
+  it("경보가 없거나 망보가 돌지 못하면 조용히 끝낸다", () => {
+    const clean = repo({ "tsconfig.json": CONFIG, "src/a.ts": "export const a = 1;\n" }, { "src/a.ts": "export const a = 2;\n" });
+    assert.deepEqual([hook(clean, {}).status, hook(clean, {}).stderr], [0, ""]);
+    assert.equal(spawnSync(process.execPath, [MAIN, "stop-hook", "--no-model", "--base=nowhere"], { cwd: clean, input: "{}", encoding: "utf8" }).status, 0);
+  });
+});
+
+describe("기준 브랜치", () => {
+  it("로컬에 main이 없으면 origin/main으로, 둘 다 없으면 알리고 종료 코드 2", () => {
+    const origin = repo({ "tsconfig.json": CONFIG, "src/a.ts": "export const a = 1;\n" }, {});
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "mangbo-clone-")));
+    dirs.push(dir);
+    execFileSync("git", ["clone", "-q", origin, dir], { stdio: "ignore" });
+    git(dir, "checkout", "-q", "-b", "feature");
+    git(dir, "branch", "-q", "-D", "main");
+    writeFileSync(join(dir, "src/a.ts"), "export const a = 2;\n");
+    const run = spawnSync(process.execPath, [MAIN, "review", "--json", "--no-model"], { cwd: dir, encoding: "utf8" });
+    assert.equal(run.status, 0);
+    assert.equal((JSON.parse(run.stdout) as JsonReport).files, 1);
+    const missing = spawnSync(process.execPath, [MAIN, "review", "--json", "--no-model", "--base=nowhere", "--lang=en"], { cwd: dir, encoding: "utf8" });
+    assert.equal(missing.status, 2);
+    assert.match((JSON.parse(missing.stdout) as { error: string }).error, /Could not find the base `nowhere`/);
   });
 });

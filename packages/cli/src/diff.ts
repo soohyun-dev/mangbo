@@ -43,6 +43,22 @@ function git(args: string[], cwd: string): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 
+/**
+ * 비교 기준으로 쓸 수 있는 이름. 로컬에 `main`이 없고 `origin/main`만 있는 클론(기능 브랜치만 받은 경우 등)이 흔하다.
+ * 둘 다 없으면 undefined.
+ */
+export function resolveBase(base: string, cwd: string): string | undefined {
+  for (const candidate of [base, `origin/${base}`]) {
+    try {
+      execFileSync("git", ["rev-parse", "--verify", "--quiet", `${candidate}^{commit}`], { cwd, stdio: "ignore" });
+      return candidate;
+    } catch {
+      // 다음 후보
+    }
+  }
+  return undefined;
+}
+
 /** 기준 브랜치와 갈라진 지점. 기준이 없으면(새 레포 등) 그대로 기준을 쓴다. */
 function mergeBase(base: string, cwd: string): string {
   try {

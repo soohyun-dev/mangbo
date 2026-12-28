@@ -23,7 +23,7 @@ mangbo init
 mangbo init --model=qwen3:14b
 mangbo init --uninstall
 mangbo init --github     # review every pull request instead (see below)
-mangbo init --skill      # let coding agents run Mangbo (see Coding agents)
+mangbo init --agent      # make coding agents run Mangbo (see Coding agents)
 ```
 
 | Option | Default | Description |
@@ -31,7 +31,7 @@ mangbo init --skill      # let coding agents run Mangbo (see Coding agents)
 | `--model` | `qwen3.5:9b` | Model to check. If it is not the default, it is also written into the hook command |
 | `--uninstall` | | Removes only the hook Mangbo installed |
 | `--github` | | Writes a GitHub Actions workflow that reviews every PR, instead of the hook |
-| `--skill` | | Writes `.claude/skills/mangbo/SKILL.md` so coding agents run Mangbo after editing code. See [Coding agents](agents.md) |
+| `--agent` | | Writes a Claude Code Stop hook (`.claude/settings.json`) and a skill (`.claude/skills/mangbo/SKILL.md`) so coding agents run Mangbo and fix blocking alarms before they finish. See [Coding agents](agents.md) |
 
 - The comparison base is the branch `origin/HEAD` points to (usually `origin/main`).
 - If a different pre-push hook already exists, or another tool manages `core.hooksPath`, Mangbo does not overwrite it and prints the command to add yourself.
