@@ -55,6 +55,9 @@ export interface Messages {
   modelMissing: (model: string) => string;
   hookRemoved: string;
   workflowWritten: (path: string, updated: boolean) => string;
+  skillWritten: (path: string, updated: boolean) => string;
+  skillSkipped: (path: string) => string;
+  skillNextSteps: string;
   workflowSkipped: (path: string) => string;
   workflowNextSteps: (label: string) => string;
   hostedNextSteps: string;
@@ -116,8 +119,8 @@ const ko: Messages = {
   stateAlt: { alert: "경보를 외치는 망보", warning: "쌍안경으로 살피는 망보", safe: "엄지를 든 망보" },
 
   usage: (base, model) => `사용:
-  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments]
+  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]] [--skill]
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments] [--untracked] [--json]
   mangbo pr <번호> [--post] [--model=${model}] [--server=<url>] [--no-cache] [--no-model] [--review|--no-review] [--comments]`,
   pluginFallback: (reason) => `⚠️  규칙 플러그인: ${reason}. 기본 규칙으로 순찰한다.`,
   modelUnreachable: (url) => `모델 서버(${url})에 연결할 수 없다`,
@@ -130,6 +133,10 @@ const ko: Messages = {
   modelReady: (model) => `✅ Ollama 연결, 모델 ${model} 준비됨`,
   modelMissing: (model) => `⚠️  모델 ${model}이 없다. 받기: ollama pull ${model}`,
   hookRemoved: "🗑️  망보 pre-push 훅을 지웠다.",
+  skillWritten: (path, updated) => `✅ 에이전트 스킬을 ${updated ? "새로 썼다" : "만들었다"}: ${path}`,
+  skillSkipped: (path) => `⚠️  ${path}가 이미 있고 망보가 쓴 파일이 아니라서 건드리지 않았다.`,
+  skillNextSteps: `   Claude Code는 이 프로젝트에서 코드를 고친 뒤 이 스킬로 망보를 돌린다. 커밋해 두면 팀 모두에게 적용된다.
+   Codex·Cursor 등 다른 에이전트는 AGENTS.md나 규칙 파일에서 이 파일을 읽으라고 적어 두면 된다.`,
   workflowWritten: (path, updated) => `✅ PR 순찰 워크플로를 ${updated ? "새로 썼다" : "만들었다"}: ${path}`,
   workflowSkipped: (path) => `⚠️  ${path}가 이미 있고 망보가 쓴 파일이 아니라서 건드리지 않았다.`,
   workflowNextSteps: (label) => `   남은 준비:
@@ -202,8 +209,8 @@ const en: Messages = {
   stateAlt: { alert: "Mangbo sounding the alarm", warning: "Mangbo looking closer through binoculars", safe: "Mangbo giving a thumbs up" },
 
   usage: (base, model) => `Usage:
-  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]]
-  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments]
+  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]] [--skill]
+  mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments] [--untracked] [--json]
   mangbo pr <number> [--post] [--model=${model}] [--server=<url>] [--no-cache] [--no-model] [--review|--no-review] [--comments]`,
   pluginFallback: (reason) => `⚠️  Rule plugin: ${reason}. Patrolling with the built-in rules.`,
   modelUnreachable: (url) => `Cannot reach the model server at ${url}`,
@@ -216,6 +223,10 @@ const en: Messages = {
   modelReady: (model) => `✅ Ollama connected, model ${model} ready`,
   modelMissing: (model) => `⚠️  Model ${model} is not installed. Get it: ollama pull ${model}`,
   hookRemoved: "🗑️  Removed the Mangbo pre-push hook.",
+  skillWritten: (path, updated) => `✅ ${updated ? "Rewrote" : "Wrote"} the agent skill: ${path}`,
+  skillSkipped: (path) => `⚠️  ${path} already exists and was not written by Mangbo, so it was left alone.`,
+  skillNextSteps: `   Claude Code now runs Mangbo with this skill after it edits code in this project. Commit it to share it with your team.
+   For Codex, Cursor and other agents, point AGENTS.md or their rules file at this file.`,
   workflowWritten: (path, updated) => `✅ ${updated ? "Rewrote" : "Wrote"} the PR patrol workflow: ${path}`,
   workflowSkipped: (path) => `⚠️  ${path} already exists and was not written by Mangbo, so it was left alone.`,
   workflowNextSteps: (label) => `   What's left:

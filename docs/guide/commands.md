@@ -23,6 +23,7 @@ mangbo init
 mangbo init --model=qwen3:14b
 mangbo init --uninstall
 mangbo init --github     # review every pull request instead (see below)
+mangbo init --skill      # let coding agents run Mangbo (see Coding agents)
 ```
 
 | Option | Default | Description |
@@ -30,6 +31,7 @@ mangbo init --github     # review every pull request instead (see below)
 | `--model` | `qwen3.5:9b` | Model to check. If it is not the default, it is also written into the hook command |
 | `--uninstall` | | Removes only the hook Mangbo installed |
 | `--github` | | Writes a GitHub Actions workflow that reviews every PR, instead of the hook |
+| `--skill` | | Writes `.claude/skills/mangbo/SKILL.md` so coding agents run Mangbo after editing code. See [Coding agents](agents.md) |
 
 - The comparison base is the branch `origin/HEAD` points to (usually `origin/main`).
 - If a different pre-push hook already exists, or another tool manages `core.hooksPath`, Mangbo does not overwrite it and prints the command to add yourself.
@@ -67,6 +69,8 @@ mangbo review --base=origin/develop
 | `--no-model` | | Patrol without a model: structure-based checks and the Burrow Map only (see below) |
 | `--server` | local Ollama | Model server address; `…/v1` means OpenAI-compatible. See [Configuration › server](configuration.md#server) |
 | `--review` | | Also write a summary and review comments (see [Review](review.md)). Off by default here; never in the hook |
+| `--untracked` | | Also patrol new files not yet added to git. For agents that run before committing |
+| `--json` | | Print one JSON object on stdout instead of the report. See [Coding agents](agents.md#the-json) |
 
 What gets patrolled:
 

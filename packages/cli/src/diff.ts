@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export interface LineRange {
@@ -54,11 +54,33 @@ function mergeBase(base: string, cwd: string): string {
 
 /**
  * 기준 브랜치에서 갈라진 뒤 바뀐 줄: 커밋한 변경과 아직 커밋하지 않은 변경을 모두 포함한다.
- * 새로 만든(추적하지 않는) 파일은 git diff에 나오지 않으므로 포함하지 않는다.
+ * 새로 만든(추적하지 않는) 파일은 git diff에 나오지 않는다. untracked면 그 파일들도 통째로 바뀐 것으로 넣는다:
+ * push 전 훅에서는 push되지 않는 파일이라 빼고, 커밋 전에 돌리는 에이전트는 넣는다.
  */
-export function changedLinesSince(base: string, cwd: string): ChangedLines {
+export function changedLinesSince(base: string, cwd: string, untracked = false): ChangedLines {
   const diff = git(["diff", "--unified=0", "--no-color", "--diff-filter=AM", mergeBase(base, cwd)], cwd);
-  return parseUnifiedDiff(diff);
+  const changed = parseUnifiedDiff(diff);
+  if (untracked) {
+    for (const file of untrackedFiles(cwd)) {
+      const lines = lineCount(join(cwd, file));
+      if (lines > 0) changed.set(file, [{ start: 1, end: lines }]);
+    }
+  }
+  return changed;
+}
+
+/** 아직 git에 넣지 않은 새 파일 (무시 파일 제외) */
+export function untrackedFiles(cwd: string): string[] {
+  return git(["ls-files", "--others", "--exclude-standard"], cwd).split("\n").filter(Boolean);
+}
+
+function lineCount(path: string): number {
+  try {
+    const text = readFileSync(path, "utf8");
+    return text === "" ? 0 : text.replace(/\n$/, "").split("\n").length;
+  } catch {
+    return 0;
+  }
 }
 
 export function repositoryRoot(cwd: string): string {
@@ -66,9 +88,9 @@ export function repositoryRoot(cwd: string): string {
 }
 
 /** 기준 브랜치 이후 추가·수정·삭제된 파일 (이름 바꾸기는 삭제+추가로 본다) */
-export function changedFilesSince(base: string, cwd: string): string[] {
+export function changedFilesSince(base: string, cwd: string, untracked = false): string[] {
   const output = git(["diff", "--name-only", "--no-renames", "--diff-filter=AMD", mergeBase(base, cwd)], cwd);
-  return output.split("\n").filter(Boolean);
+  return [...output.split("\n").filter(Boolean), ...(untracked ? untrackedFiles(cwd) : [])];
 }
 
 /** 기준 브랜치와 갈라진 시점의 파일 내용. 그때 없던 파일이면 undefined */
@@ -157,7 +179,22 @@ export function parseFileDiffs(diff: string): FileDiff[] {
 }
 
 /** 기준 브랜치에서 갈라진 뒤의 파일별 변경 (앞뒤 문맥 context줄) */
-export function fileDiffsSince(base: string, cwd: string, context = 10): FileDiff[] {
+export function fileDiffsSince(base: string, cwd: string, context = 10, untracked = false): FileDiff[] {
   const diff = git(["diff", `--unified=${context}`, "--no-color", "--diff-filter=AM", "--no-ext-diff", mergeBase(base, cwd)], cwd);
-  return parseFileDiffs(diff);
+  const diffs = parseFileDiffs(diff);
+  if (!untracked) return diffs;
+  return [...diffs, ...untrackedFiles(cwd).flatMap((file) => newFileDiff(file, cwd))];
+}
+
+/** 추적하지 않는 새 파일을 모두 추가된 줄인 diff로 */
+function newFileDiff(file: string, cwd: string): FileDiff[] {
+  let text: string;
+  try {
+    text = readFileSync(join(cwd, file), "utf8");
+  } catch {
+    return [];
+  }
+  if (text === "" || text.includes("\0")) return [];
+  const lines = text.replace(/\n$/, "").split("\n").map((line, index) => ({ kind: "added" as const, text: line, newLine: index + 1 }));
+  return [{ file, lines, added: lines.length, removed: 0, isNew: true }];
 }

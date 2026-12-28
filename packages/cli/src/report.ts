@@ -36,6 +36,8 @@ export interface ReviewSummary {
   notices?: string[];
   /** 모델 답이 깨져 판정하지 못한 지점 수. 있으면 "고쳐졌다"고 판단하지 않는다 */
   unjudged?: number;
+  /** 모델 없이 순찰해 확인하지 못한 지점 수 */
+  unasked?: number;
   /** 전반 리뷰: PR 요약·파일별 설명·리뷰 의견. push를 막지 않는다 */
   review?: GeneralReview;
   elapsedMs: number;
