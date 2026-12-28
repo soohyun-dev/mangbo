@@ -166,10 +166,10 @@ Set `"persona": false` in the config file for a plain report without the picture
 ## Use it from your coding agent
 
 ```sh
-npx mangbo init --skill
+npx mangbo init --agent
 ```
 
-Writes a [Claude Code skill](docs/guide/agents.md) that has the agent run `mangbo review --json --untracked` after it edits code, fix blocking alarms, and run it again before it says it is done. Codex, Cursor and other agents can follow the same file. The JSON lists each alarm with file, line, rule, severity and whether the code structure or the model decided it.
+Adds a Claude Code Stop hook and a [skill](docs/guide/agents.md). When the agent is about to finish, Mangbo patrols what it changed, new files included; if there is a blocking alarm, the agent is sent back to fix it. Codex, Cursor and other agents can follow the skill file, and `mangbo review --json --untracked` gives any script one JSON object with each alarm's file, line, rule, severity and whether the code structure or the model decided it.
 
 ## How accurate is it?
 

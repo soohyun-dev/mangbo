@@ -3,24 +3,26 @@
  * 망보 CLI
  *   mangbo init [--model=qwen3.5:9b] [--uninstall]   Ollama·모델 확인, push 전 훅 설치
  *   mangbo init --github                              PR마다 망보를 돌리는 GitHub Actions 워크플로 작성
- *   mangbo init --skill                               코드를 고친 에이전트가 망보를 돌리게 하는 스킬 작성
+ *   mangbo init --agent                               코딩 에이전트용 스킬과 Claude Code Stop 훅 설치
+ *   mangbo stop-hook                                  (Claude Code가 부른다) 막는 경보가 있으면 에이전트가 끝내지 못하게
  *   mangbo review --json --untracked                  에이전트용: 새 파일까지, 결과는 JSON 하나
  *   mangbo review [--base=main] [--model=qwen3.5:9b] [--keep-model]
  *   mangbo pr <번호> [--post] [--model=qwen3.5:9b]      GitHub PR을 순찰하고, --post면 코멘트로 게시
  * 모든 명령은 --lang=en|ko 로 보고 언어를 고를 수 있다 (기본: 설정 → 시스템 언어)
  * 크리티컬 경보가 있으면 종료 코드 1 (push 전 훅에서 막는다). 경미한 경보는 보여 주기만 한다.
  */
+import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
 import { installedModels, installedModelSizes, ModelUnavailableError, setModelServer, tooBigForMemory, unloadModel } from "../../runtime/src/ollama.ts";
 import type { Language, Rule } from "../../detectors/src/index.ts";
-import { changedLinesSince, repositoryRoot } from "./diff.ts";
+import { changedLinesSince, repositoryRoot, resolveBase } from "./diff.ts";
 import { diskCache, type VerdictCache } from "../../core/src/verdictCache.ts";
 import { type MangboConfig, readConfig, type ReviewSettings } from "./config.ts";
 import { type Messages, messages, systemLanguage } from "./messages.ts";
 import { defaultBase, installHook, uninstallHook } from "./hook.ts";
 import { installWorkflow, RUNNER_LABEL, WORKFLOW_PATH } from "./workflow.ts";
-import { installSkill, SKILL_PATH } from "./skill.ts";
+import { installSkill, installStopHook, parseStopHookInput, SETTINGS_PATH, SKILL_PATH, stopHookFeedback } from "./agent.ts";
 import { relaunchWithLargerHeap } from "./heap.ts";
 import { blobLink, formatMarkdown } from "./markdown.ts";
 import { failureReason, inlineComments, postInlineComments, resolveFixedThreads } from "./inline.ts";
@@ -118,7 +120,13 @@ async function runReview(args: string[]): Promise<number> {
   const print = console.log;
   if (json) console.log = console.error;
   try {
-    const base = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
+    const requested = flag(args, "base") ?? config.base ?? DEFAULT_BASE;
+    const base = resolveBase(requested, repoRoot);
+    if (!base) {
+      console.log(`⚠️  ${text.baseMissing(requested)}`);
+      if (json) print(JSON.stringify({ schema: JSON_SCHEMA, error: text.baseMissing(requested) }, null, 2));
+      return fromHook ? 0 : 2;
+    }
     const rules = await rulesFor(repoRoot, config, language);
     const offline = await patrolsOffline(args, model, text, config.review.model);
     const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, ignore: config.ignore, language, cache: verdictCache(args), offline, untracked: args.includes("--untracked"), generalReview: generalReviewFor(args, config.review.local && !fromHook, config.review, text) });
@@ -181,11 +189,13 @@ async function runInit(args: string[]): Promise<number> {
   const language = languageFor(args, readConfig(repoRoot));
   const text = messages(language);
   if (args.includes("--github")) return initGitHub(repoRoot, args, language);
-  if (args.includes("--skill")) {
-    // 에이전트용 스킬만 쓴다: 훅·모델은 건드리지 않는다
-    const plan = installSkill(repoRoot);
-    if (plan.action === "skip") console.log(text.skillSkipped(SKILL_PATH));
-    else console.log(`${text.skillWritten(SKILL_PATH, plan.updated)}\n${text.skillNextSteps}`);
+  if (args.includes("--agent")) {
+    // 에이전트용 스킬과 Claude Code Stop 훅만 쓴다: push 전 훅·모델은 건드리지 않는다
+    const skill = installSkill(repoRoot);
+    console.log(skill.action === "skip" ? text.agentFileSkipped(SKILL_PATH, skill.reason) : text.skillWritten(SKILL_PATH, skill.updated));
+    const hook = installStopHook(repoRoot);
+    console.log(hook.action === "skip" ? text.agentFileSkipped(SETTINGS_PATH, hook.reason) : text.stopHookWritten(SETTINGS_PATH, hook.updated));
+    console.log(text.agentNextSteps);
     return 0;
   }
   if (args.includes("--uninstall")) {
@@ -302,6 +312,39 @@ async function runPullRequest(args: string[]): Promise<number> {
   }
 }
 
+/**
+ * Claude Code Stop 훅: 에이전트가 끝내려 할 때 바뀐 코드(새 파일 포함)를 순찰하고,
+ * 막는 경보가 있으면 종료 코드 2와 표준 에러로 돌려줘 에이전트가 이어서 고치게 한다.
+ * 망보가 돌지 못하면(모델 서버 없음, 기준 없음 등) 에이전트를 붙잡지 않는다.
+ */
+async function runStopHook(args: string[]): Promise<number> {
+  const input = parseStopHookInput(readFileSync(0, "utf8"));
+  // 한 번 돌려보낸 뒤에는 다시 붙잡지 않는다: 경보가 틀렸을 때 에이전트가 갇히지 않게
+  if (input.stop_hook_active) return 0;
+  const print = console.log;
+  console.log = () => {};
+  try {
+    const repoRoot = repositoryRoot(input.cwd ?? process.cwd());
+    const config = readConfig(repoRoot);
+    const language = languageFor(args, config);
+    const base = resolveBase(flag(args, "base") ?? config.base ?? DEFAULT_BASE, repoRoot);
+    if (!base) return 0;
+    const model = flag(args, "model") ?? config.model ?? DEFAULT_MODEL;
+    const rules = await rulesFor(repoRoot, config, language);
+    const offline = await patrolsOffline(args, model, messages(language), config.review.model);
+    const summary = await review({ cwd: repoRoot, base, model, rules, flows: config.flows, ignore: config.ignore, language, cache: verdictCache(args), offline, untracked: true });
+    await unloadModel(model).catch(() => {});
+    const feedback = stopHookFeedback(summary, language);
+    if (!feedback) return 0;
+    process.stderr.write(`${feedback}\n`);
+    return 2;
+  } catch {
+    return 0;
+  } finally {
+    console.log = print;
+  }
+}
+
 async function main(): Promise<number> {
   const relaunched = relaunchWithLargerHeap();
   if (relaunched !== undefined) return relaunched;
@@ -315,6 +358,7 @@ async function main(): Promise<number> {
   }
   if (command === "init") return runInit(args);
   if (command === "pr") return runPullRequest(args);
+  if (command === "stop-hook") return runStopHook(args);
   console.log(messages(languageFor(args, configHere())).usage(DEFAULT_BASE, DEFAULT_MODEL));
   return command === undefined || command === "--help" ? 0 : 2;
 }

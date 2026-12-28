@@ -56,8 +56,10 @@ export interface Messages {
   hookRemoved: string;
   workflowWritten: (path: string, updated: boolean) => string;
   skillWritten: (path: string, updated: boolean) => string;
-  skillSkipped: (path: string) => string;
-  skillNextSteps: string;
+  stopHookWritten: (path: string, already: boolean) => string;
+  agentFileSkipped: (path: string, reason: "foreign" | "invalid") => string;
+  agentNextSteps: string;
+  baseMissing: (base: string) => string;
   workflowSkipped: (path: string) => string;
   workflowNextSteps: (label: string) => string;
   hostedNextSteps: string;
@@ -119,7 +121,7 @@ const ko: Messages = {
   stateAlt: { alert: "경보를 외치는 망보", warning: "쌍안경으로 살피는 망보", safe: "엄지를 든 망보" },
 
   usage: (base, model) => `사용:
-  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]] [--skill]
+  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]] [--agent]
   mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments] [--untracked] [--json]
   mangbo pr <번호> [--post] [--model=${model}] [--server=<url>] [--no-cache] [--no-model] [--review|--no-review] [--comments]`,
   pluginFallback: (reason) => `⚠️  규칙 플러그인: ${reason}. 기본 규칙으로 순찰한다.`,
@@ -134,9 +136,11 @@ const ko: Messages = {
   modelMissing: (model) => `⚠️  모델 ${model}이 없다. 받기: ollama pull ${model}`,
   hookRemoved: "🗑️  망보 pre-push 훅을 지웠다.",
   skillWritten: (path, updated) => `✅ 에이전트 스킬을 ${updated ? "새로 썼다" : "만들었다"}: ${path}`,
-  skillSkipped: (path) => `⚠️  ${path}가 이미 있고 망보가 쓴 파일이 아니라서 건드리지 않았다.`,
-  skillNextSteps: `   Claude Code는 이 프로젝트에서 코드를 고친 뒤 이 스킬로 망보를 돌린다. 커밋해 두면 팀 모두에게 적용된다.
-   Codex·Cursor 등 다른 에이전트는 AGENTS.md나 규칙 파일에서 이 파일을 읽으라고 적어 두면 된다.`,
+  stopHookWritten: (path, already) => `✅ Claude Code Stop 훅${already ? "이 이미 있다" : "을 넣었다"}: ${path}`,
+  agentFileSkipped: (path, reason) => `⚠️  ${path}${reason === "invalid" ? "를 JSON으로 읽지 못해" : "가 이미 있고 망보가 쓴 파일이 아니라서"} 건드리지 않았다.`,
+  agentNextSteps: `   Claude Code가 일을 끝내려 할 때마다 망보가 바뀐 코드를 순찰하고, 막는 경보가 있으면 고치게 한다. 커밋해 두면 팀 모두에게 적용된다.
+   Codex·Cursor 등 다른 에이전트는 AGENTS.md나 규칙 파일에서 스킬 파일을 읽으라고 적어 두면 된다.`,
+  baseMissing: (base) => `비교 기준 \`${base}\`도 \`origin/${base}\`도 찾지 못했다. --base=<브랜치>로 정하거나 .mangbo/config.json의 base를 고쳐라.`,
   workflowWritten: (path, updated) => `✅ PR 순찰 워크플로를 ${updated ? "새로 썼다" : "만들었다"}: ${path}`,
   workflowSkipped: (path) => `⚠️  ${path}가 이미 있고 망보가 쓴 파일이 아니라서 건드리지 않았다.`,
   workflowNextSteps: (label) => `   남은 준비:
@@ -209,7 +213,7 @@ const en: Messages = {
   stateAlt: { alert: "Mangbo sounding the alarm", warning: "Mangbo looking closer through binoculars", safe: "Mangbo giving a thumbs up" },
 
   usage: (base, model) => `Usage:
-  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]] [--skill]
+  mangbo init [--model=${model}] [--uninstall] [--github [--hosted]] [--agent]
   mangbo review [--base=${base}] [--model=${model}] [--server=<url>] [--keep-model] [--no-cache] [--no-model] [--review|--no-review] [--comments] [--untracked] [--json]
   mangbo pr <number> [--post] [--model=${model}] [--server=<url>] [--no-cache] [--no-model] [--review|--no-review] [--comments]`,
   pluginFallback: (reason) => `⚠️  Rule plugin: ${reason}. Patrolling with the built-in rules.`,
@@ -224,9 +228,11 @@ const en: Messages = {
   modelMissing: (model) => `⚠️  Model ${model} is not installed. Get it: ollama pull ${model}`,
   hookRemoved: "🗑️  Removed the Mangbo pre-push hook.",
   skillWritten: (path, updated) => `✅ ${updated ? "Rewrote" : "Wrote"} the agent skill: ${path}`,
-  skillSkipped: (path) => `⚠️  ${path} already exists and was not written by Mangbo, so it was left alone.`,
-  skillNextSteps: `   Claude Code now runs Mangbo with this skill after it edits code in this project. Commit it to share it with your team.
-   For Codex, Cursor and other agents, point AGENTS.md or their rules file at this file.`,
+  stopHookWritten: (path, already) => `✅ ${already ? "The Claude Code Stop hook is already in" : "Added the Claude Code Stop hook to"} ${path}`,
+  agentFileSkipped: (path, reason) => `⚠️  ${path} ${reason === "invalid" ? "is not valid JSON" : "already exists and was not written by Mangbo"}, so it was left alone.`,
+  agentNextSteps: `   Whenever Claude Code is about to finish, Mangbo patrols the changed code and has it fix any blocking alarm. Commit both files to share them with your team.
+   For Codex, Cursor and other agents, point AGENTS.md or their rules file at the skill file.`,
+  baseMissing: (base) => `Could not find the base \`${base}\` or \`origin/${base}\`. Pass --base=<branch> or fix "base" in .mangbo/config.json.`,
   workflowWritten: (path, updated) => `✅ ${updated ? "Rewrote" : "Wrote"} the PR patrol workflow: ${path}`,
   workflowSkipped: (path) => `⚠️  ${path} already exists and was not written by Mangbo, so it was left alone.`,
   workflowNextSteps: (label) => `   What's left:

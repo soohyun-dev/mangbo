@@ -5,10 +5,15 @@ Claude Code, Codex, Cursor 같은 코딩 에이전트는 사람이 리뷰하는 
 ## 설정
 
 ```sh
-npx mangbo init --skill
+npx mangbo init --agent
 ```
 
-`.claude/skills/mangbo/SKILL.md`를 씁니다. Claude Code는 이것을 프로젝트 스킬로 읽습니다. `.ts`·`.tsx`·`.js`·`.jsx` 파일을 고친 뒤 망보를 돌리고, 막는 경보를 고치고, 다시 돌립니다. 이 파일을 커밋하면 팀 모두에게 적용됩니다. 명령을 다시 실행하면 파일을 갱신하고, 같은 자리에 직접 쓴 파일이 있으면 건드리지 않습니다.
+파일 두 개를 씁니다. 둘 다 커밋하면 팀 모두에게 적용됩니다.
+
+- **`.claude/settings.json`**: Claude Code [Stop 훅](https://docs.claude.com/en/docs/claude-code/hooks). 에이전트가 일을 끝내려 할 때마다 `npx --yes mangbo stop-hook`을 돌립니다. 바뀐 코드(새 파일 포함)에 막는 경보가 있으면 경보를 돌려주고, Claude Code는 고칠 때까지 이어서 일합니다. 막을 것이 없거나 망보가 돌지 못하면 끼어들지 않습니다. 한 답변에 한 번만 돌려보내므로 경보가 틀려도 에이전트가 갇히지 않고, 그럴 때는 사용자에게 알리라고 스킬이 시킵니다. 다른 설정과 훅은 그대로 둡니다.
+- **`.claude/skills/mangbo/SKILL.md`**: 망보를 돌리고 결과를 읽는 법. 더 일찍 확인할 때, 그리고 훅이 없는 에이전트를 위해서입니다. 같은 자리에 직접 쓴 파일이 있으면 건드리지 않습니다.
+
+스킬만이 아니라 훅도 쓰는 이유: 시험해 보니 처리 안 된 `fetch()`가 있는 파일의 작은 TODO를 맡은 Claude Code는, 스킬을 깔아 두어도, `CLAUDE.md`에 돌리라고 한 줄 적어 두어도 망보를 돌리지 않고 끝냈습니다. Stop 훅을 넣자 한 번 돌려보내졌고, 빠진 에러 처리를 넣은 뒤 보고에 그 사실을 적었습니다.
 
 다른 에이전트는 `AGENTS.md`, `.cursor/rules` 등 그 에이전트의 지침에 한 줄을 넣습니다:
 
@@ -24,6 +29,7 @@ npx --yes mangbo review --json --untracked
 
 - `--json`: 표준 출력에 JSON 하나만 씁니다. 진행 안내와 경고는 표준 에러로 갑니다.
 - `--untracked`: 아직 git에 넣지 않은 새 파일도 순찰합니다. 에이전트는 보통 커밋 전에 돌리기 때문입니다. push 전 훅은 push되지 않는 파일이라 넣지 않습니다.
+- 기준은 `--base`나 `.mangbo/config.json`의 `"base"`가 없으면 `main`이고, 로컬에 `main`이 없으면 `origin/main`을 씁니다.
 - `--no-model`: 코드 구조로 정하는 점검만 몇 초 안에 합니다. 없으면 나머지 지점을 이 머신의 Ollama 모델이 판정하며 몇 분 걸릴 수 있습니다. Ollama가 꺼져 있으면 알아서 `--no-model`로 돕니다.
 
 종료 코드: `0` 막을 것 없음, `1` 막는 경보 있음, `2` 망보가 돌지 못함.

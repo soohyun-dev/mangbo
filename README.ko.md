@@ -166,10 +166,10 @@ PR마다 보고 코멘트 하나가 달리고 커밋을 올릴 때마다 갱신�
 ## 코딩 에이전트에서 쓰기
 
 ```sh
-npx mangbo init --skill
+npx mangbo init --agent
 ```
 
-[Claude Code 스킬](docs/ko/guide/agents.md)을 씁니다. 에이전트가 코드를 고친 뒤 `mangbo review --json --untracked`를 돌리고, 막는 경보를 고치고, 다시 돌린 다음에 끝났다고 말하게 합니다. Codex, Cursor 등 다른 에이전트도 같은 파일을 따르면 됩니다. JSON에는 경보마다 파일, 줄, 규칙, 심각도, 그리고 코드 구조로 정했는지 모델이 정했는지가 들어 있습니다.
+Claude Code Stop 훅과 [스킬](docs/ko/guide/agents.md)을 넣습니다. 에이전트가 끝내려 할 때 망보가 바뀐 코드를 새 파일까지 순찰하고, 막는 경보가 있으면 에이전트를 돌려보내 고치게 합니다. Codex, Cursor 등 다른 에이전트는 스킬 파일을 따르면 되고, `mangbo review --json --untracked`는 어느 스크립트에든 경보마다 파일, 줄, 규칙, 심각도, 코드 구조로 정했는지 모델이 정했는지를 담은 JSON 하나를 줍니다.
 
 ## 얼마나 정확한가
 

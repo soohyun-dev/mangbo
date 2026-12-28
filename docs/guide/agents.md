@@ -5,10 +5,15 @@ Claude Code, Codex, Cursor and other coding agents write code faster than anyone
 ## Set up
 
 ```sh
-npx mangbo init --skill
+npx mangbo init --agent
 ```
 
-This writes `.claude/skills/mangbo/SKILL.md`. Claude Code picks it up as a project skill: after it edits `.ts`/`.tsx`/`.js`/`.jsx` files, it runs Mangbo, fixes blocking alarms and runs it again. Commit the file to give it to everyone on the team. Running the command again updates the file; a file of your own at that path is left alone.
+This writes two files. Commit both to give them to everyone on the team.
+
+- **`.claude/settings.json`**: a Claude Code [Stop hook](https://docs.claude.com/en/docs/claude-code/hooks) that runs `npx --yes mangbo stop-hook` whenever the agent is about to finish. If the changes (new files included) have a blocking alarm, the hook hands the alarms back and Claude Code keeps working until they are fixed. If nothing blocks, or Mangbo cannot run, it stays out of the way. It sends the agent back once per answer, so a wrong alarm can never trap it; the skill tells it to report one to you instead. Your other settings and hooks are kept.
+- **`.claude/skills/mangbo/SKILL.md`**: how to run Mangbo and read its result, for checking earlier, and for agents without the hook. A file of your own at that path is left alone.
+
+Why a hook and not only the skill: in our test, Claude Code given a small TODO in a file with an unhandled `fetch()` finished without running Mangbo, with the skill installed and even with a line in `CLAUDE.md` asking it to. With the Stop hook it was sent back once, added the missing error handling and said so in its report.
 
 Other agents: add one line to `AGENTS.md`, `.cursor/rules` or the agent's own instructions:
 
@@ -24,6 +29,7 @@ npx --yes mangbo review --json --untracked
 
 - `--json` prints one JSON object on stdout. Progress and warnings go to stderr.
 - `--untracked` also patrols new files not yet added to git. Agents usually run before committing; the pre-push hook leaves this off because untracked files are not pushed.
+- The base is `main` unless `--base` or `"base"` in `.mangbo/config.json` says otherwise; with no local `main`, `origin/main` is used.
 - `--no-model` gives a pass of a few seconds with only the checks decided by code structure. Without it, a local Ollama model judges the remaining spots, which can take minutes. If Ollama is not running, Mangbo falls back to `--no-model` by itself.
 
 Exit code: `0` nothing blocking, `1` blocking alarms, `2` Mangbo could not run.
