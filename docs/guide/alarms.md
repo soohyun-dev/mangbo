@@ -15,6 +15,7 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 | 🐍 Ground alarm | [`near-miss-key`](#near-miss-key) | critical |
 | 🐍 Ground alarm | [`inverted-guard`](#inverted-guard) | critical |
 | 🐍 Ground alarm | [`missing-interpolation`](#missing-interpolation) | critical |
+| 🐍 Ground alarm | [`invalid-nesting`](#invalid-nesting) | minor |
 | 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
 | 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
 
@@ -219,6 +220,40 @@ const res = await fetch('${API_URL}/api/login', { method: "POST" });
 - a query value is a field name rather than the key's value (`?fields=jobTitle`)
 
 This rule never asks the model. Over about 99,000 files of 19 public repositories (apps, and code-generating tools such as Vite, Astro and TanStack Router) it raised no alarm. On the code just before 58 public commits found by searching for fixes of this kind, it caught 30; most of the misses were other bugs, or names defined in another file. It also catches the bug fixed in documenso `38a8279`.
+
+---
+
+## `invalid-nesting`
+
+🐍 **Minor.** HTML the browser will not keep as written. A `<div>` inside a `<p>` makes the parser close the `<p>` first, so the page built from server-rendered HTML no longer matches React's tree: React reports a hydration error and renders again on the client. The same happens for `<a>` in `<a>`, `<button>` in `<button>`, `<form>` in `<form>`, and a heading in a heading.
+
+The common case hides the `<p>` inside a component: shadcn's `DialogDescription`, `AlertDialogDescription` and `SheetDescription` render Radix's `Description`, which is a `<p>`.
+
+```tsx
+// 🐍 alarm: DialogDescription renders a <p>, and a <p> cannot hold another <p>
+<DialogDescription>
+  <p>Add or remove principals from this item's ACL.</p>
+</DialogDescription>
+```
+
+**How it knows what a component renders**
+
+- HTML tags as written; a router `Link` (Next.js, React Router, Remix, TanStack Router) is an `<a>`
+- known library components: Radix `Dialog.Description` (`<p>`) and `Title` (`<h2>`), MUI `Typography` with a body variant and `DialogContentText` (`<p>`), react-bootstrap `Card.Text`, Chakra and Mantine `Text` (`<p>`)
+- your own components, with type information: it follows the declaration to the one element the component returns, if the component passes its children into it (`{...props}` or `{children}`)
+- without type information, a `…Description` imported from a shadcn path (`ui/dialog`, `ui/alert-dialog`, `ui/sheet`, `ui/drawer`) is taken as a `<p>`
+
+**Stays quiet when**
+
+- a component's output is unknown: a library it does not know, a component with more than one `return`, or `as`, `component`, `asChild` or `render` props
+- the nesting goes through a component's children (`<p><Card><div/></Card></p>`): the component decides where they go
+- `<button>` or `<svg>` sits in between, which ends the `<p>`'s scope
+- it is the old Next.js `<Link><a>…</a></Link>`, or a `Link` with `legacyBehavior` or `passHref`
+- the file is `.ts`
+
+**Severity**: minor. The screen usually still shows, after React renders again, so it does not block the push.
+
+This rule never asks the model. Over the 19 repositories above it raised 21 alarms, all real invalid nesting that is still in their code (papermark 15, cal.com 4, inbox-zero 2), and no false alarm. On the code just before 102 public commits found by searching for nesting fixes (`validateDOMNesting`, "cannot be a descendant of"), it caught 39 when the components each file imports were available, and 27 from the changed file alone. Most misses were fixed inside a wrapper whose children come from other files, went through a library it does not know, or were other bugs.
 
 ---
 

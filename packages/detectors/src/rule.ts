@@ -18,6 +18,7 @@ import { detectDiscardedDebounce, findDiscardedDebounceSites } from "./discarded
 import { detectNearMissKeys, findNearMissKeySites } from "./nearMissKey.ts";
 import { detectInvertedGuards, findInvertedGuardSites } from "./invertedGuard.ts";
 import { detectMissingInterpolation, findMissingInterpolationSites } from "./missingInterpolation.ts";
+import { detectInvalidNesting, findInvalidNestingSites } from "./invalidNesting.ts";
 import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
 /** 🦅 보안·유출 / 🐍 크래시·손상 / 🦂 잠복(레이스·누수) */
@@ -119,6 +120,14 @@ export const BUILTIN_RULES: Rule[] = [
     alarm: "ground",
     sites: (sourceFile) => findMissingInterpolationSites(sourceFile),
     detect: detectWith(detectMissingInterpolation),
+  },
+  {
+    id: "invalid-nesting",
+    alarm: "ground",
+    sites: (sourceFile, { checker }) => findInvalidNestingSites(sourceFile, checker),
+    detect: detectWith(detectInvalidNesting),
+    // 화면은 대개 그대로 나온다: 하이드레이션을 다시 하거나 콘솔 오류로 끝난다
+    severity: () => "minor",
   },
 ];
 

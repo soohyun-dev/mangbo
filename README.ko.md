@@ -106,6 +106,7 @@ git push                   # 순찰
 | 🐍 땅 | [`discarded-debounce`](docs/ko/guide/alarms.md#discarded-debounce) | `debounce()`한 함수를 만들고 버려 감싼 코드가 돌지 않음 |
 | 🐍 땅 | [`near-miss-key`](docs/ko/guide/alarms.md#near-miss-key) | 객체에 정의한 키와 한 글자 다른 키로 찾음(`'artifact-model'` 대신 `'artifacts-model'`) |
 | 🐍 땅 | [`inverted-guard`](docs/ko/guide/alarms.md#inverted-guard) | 잘못된 값 검사를 거꾸로 부정함(`if (!isInvalidDate(date)) return null`) |
+| 🐍 땅 (경미) | [`invalid-nesting`](docs/ko/guide/alarms.md#invalid-nesting) | 브라우저가 고쳐 읽는 HTML, 하이드레이션 오류(`<p>`나 shadcn `<DialogDescription>` 안의 `<div>`) |
 | 🐍 땅 | [`missing-interpolation`](docs/ko/guide/alarms.md#missing-interpolation) | 값 대신 변수 이름이 글자로 남음(따옴표 속 `fetch('${API_URL}/login')`) |
 | 🦂 잠복 | [`effect-cleanup`](docs/ko/guide/alarms.md#effect-cleanup) | `useEffect`에서 등록한 리스너·구독·인터벌을 해제하지 않음 |
 | 🐍 땅 | [흐름 점검](docs/ko/guide/burrow-map.md) | 필드 이름을 바꿔 다른 파일 16개가 깨짐 · 지운 페이지를 링크가 가리킴 · 서버 컴포넌트가 클라이언트 컴포넌트에 함수를 넘김 |
@@ -219,7 +220,7 @@ mangbo pr 42        # GitHub PR #42 순찰 (--post: PR 코멘트로 게시)
 <details>
 <summary><strong>Ollama나 GPU가 없으면요?</strong></summary>
 
-그래도 순찰합니다. 모델이 없으면(`--no-model`, Ollama가 꺼져 있음, 모델을 받지 않음) 구조로 정하는 것은 모두 돕니다: 흐름 점검, `swallowed-navigation`, `discarded-debounce`, `near-miss-key`, `inverted-guard`, `missing-interpolation`, 탐지기가 판정할 수 있는 지점. 모델 판정이 필요한 지점은 짐작하지 않고 "확인하지 못한 지점 N곳"으로 알립니다. 다른 머신의 Ollama는 Ollama와 같은 `OLLAMA_HOST`로 가리킵니다.
+그래도 순찰합니다. 모델이 없으면(`--no-model`, Ollama가 꺼져 있음, 모델을 받지 않음) 구조로 정하는 것은 모두 돕니다: 흐름 점검, `swallowed-navigation`, `discarded-debounce`, `near-miss-key`, `inverted-guard`, `missing-interpolation`, `invalid-nesting`, 탐지기가 판정할 수 있는 지점. 모델 판정이 필요한 지점은 짐작하지 않고 "확인하지 못한 지점 N곳"으로 알립니다. 다른 머신의 Ollama는 Ollama와 같은 `OLLAMA_HOST`로 가리킵니다.
 </details>
 
 <details>
