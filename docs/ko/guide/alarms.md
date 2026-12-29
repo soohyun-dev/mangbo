@@ -15,6 +15,7 @@
 | 🐍 땅 경보 | [`near-miss-key`](#near-miss-key) | 크리티컬 |
 | 🐍 땅 경보 | [`inverted-guard`](#inverted-guard) | 크리티컬 |
 | 🐍 땅 경보 | [`missing-interpolation`](#missing-interpolation) | 크리티컬 |
+| 🐍 땅 경보 | [`invalid-nesting`](#invalid-nesting) | 경미 |
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (흐름 점검) | [흐름 점검](burrow-map.md) | 크리티컬 |
 
@@ -219,6 +220,40 @@ const res = await fetch('${API_URL}/api/login', { method: "POST" });
 - 쿼리 값이 키의 값이 아니라 필드 이름일 때(`?fields=jobTitle`)
 
 이 규칙은 모델에 묻지 않습니다. 공개 저장소 19개(앱과, Vite·Astro·TanStack Router처럼 코드를 만드는 도구)의 파일 약 99,000개에서 경보를 내지 않았습니다. 이런 버그를 고친 공개 커밋 58개를 검색으로 모아 고치기 직전 코드에 돌려 30개를 잡았고, 놓친 것은 대부분 다른 종류의 버그이거나 다른 파일에서 정의한 이름이었습니다. documenso `38a8279`에서 고친 버그도 잡습니다.
+
+---
+
+## `invalid-nesting`
+
+🐍 **경미.** 브라우저가 쓴 그대로 두지 않는 HTML입니다. `<p>` 안에 `<div>`가 있으면 파서가 `<p>`를 먼저 닫습니다. 그러면 서버가 그린 HTML로 만든 화면이 React 트리와 달라져, React가 하이드레이션 오류를 내고 클라이언트에서 다시 그립니다. `<a>` 안의 `<a>`, `<button>` 안의 `<button>`, `<form>` 안의 `<form>`, 제목 안의 제목도 같습니다.
+
+흔한 경우는 `<p>`가 컴포넌트 안에 숨어 있을 때입니다. shadcn의 `DialogDescription`, `AlertDialogDescription`, `SheetDescription`은 Radix `Description`, 곧 `<p>`를 그립니다.
+
+```tsx
+// 🐍 경보: DialogDescription은 <p>를 그리고, <p> 안에는 <p>가 올 수 없다
+<DialogDescription>
+  <p>Add or remove principals from this item's ACL.</p>
+</DialogDescription>
+```
+
+**컴포넌트가 무엇을 그리는지 아는 방법**
+
+- HTML 태그는 쓴 그대로, 라우터 `Link`(Next.js, React Router, Remix, TanStack Router)는 `<a>`
+- 알려진 라이브러리 컴포넌트: Radix `Dialog.Description`(`<p>`)과 `Title`(`<h2>`), 본문 variant의 MUI `Typography`와 `DialogContentText`(`<p>`), react-bootstrap `Card.Text`, Chakra·Mantine `Text`(`<p>`)
+- 프로젝트 컴포넌트는 타입 정보로 선언을 따라가, 컴포넌트가 돌려주는 요소가 하나이고 children을 그 안에 넣을 때(`{...props}`나 `{children}`) 그 태그로 봅니다
+- 타입 정보가 없으면 shadcn 경로(`ui/dialog`, `ui/alert-dialog`, `ui/sheet`, `ui/drawer`)에서 들여온 `…Description`을 `<p>`로 봅니다
+
+**조용한 경우**
+
+- 컴포넌트가 무엇을 그릴지 모를 때: 모르는 라이브러리, `return`이 둘 이상인 컴포넌트, `as`·`component`·`asChild`·`render` 속성
+- 컴포넌트의 children을 거쳐 중첩될 때(`<p><Card><div/></Card></p>`): children을 어디에 둘지는 컴포넌트가 정합니다
+- 사이에 `<button>`이나 `<svg>`가 있을 때: `<p>`의 범위가 거기서 끊깁니다
+- 예전 Next.js의 `<Link><a>…</a></Link>`, `legacyBehavior`·`passHref`가 붙은 `Link`
+- `.ts` 파일
+
+**심각도**: 경미. React가 다시 그린 뒤 화면은 대개 나오므로 push를 막지 않습니다.
+
+이 규칙은 모델에 묻지 않습니다. 위 저장소 19개에서 경보 21건을 냈고, 모두 그 코드에 지금도 남아 있는 진짜 잘못된 중첩이었습니다(papermark 15, cal.com 4, inbox-zero 2). 오탐은 없었습니다. 중첩 수정을 검색(`validateDOMNesting`, "cannot be a descendant of")해서 모은 공개 커밋 102개의 고치기 직전 코드에서, 파일이 들여오는 컴포넌트까지 있을 때 39개, 바뀐 파일만으로 27개를 잡았습니다. 놓친 것은 대부분 children을 다른 파일에서 받는 감싸개 안에서 고쳤거나, 모르는 라이브러리를 거쳤거나, 다른 버그였습니다.
 
 ---
 
