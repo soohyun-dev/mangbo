@@ -78,7 +78,7 @@ error: failed to push some refs
 - **💬 Review, in any language.** A summary of the pull request, one line per changed file, and, as an experiment you turn on, comments on the changed lines (bug, security, performance, maintainability), each checked a second time before it is posted. Small fixes come as one-click GitHub suggestions. Works on any language. See [Review](docs/guide/review.md).
 - **🤖 Pull request comments.** `mangbo pr 42 --post` posts the report on the PR and updates it on every new push.
 - **🧩 Rule plugins.** Turn the bug your team keeps reintroducing into a rule.
-- **🪶 Small model.** The default `qwen3.5:9b` runs on a 16 GB Mac, and Mangbo unloads it as soon as the patrol ends.
+- **🪶 Small model.** The default `qwen3.5:9b` uses about 8 GB while it runs, fits a 16 GB Mac, and is unloaded as soon as the patrol ends. With `--no-model` the structural checks need no model at all.
 
 ## Quick start
 
@@ -180,6 +180,7 @@ Mangbo is measured on **real code**, not on examples written to pass. Every alar
 | 24 merged PRs of two personal Next.js projects | 2 alarms, **both real bugs**, 0 false |
 | 750 merged PRs of 15 open-source repositories | measured as found, then the causes of false alarms were fixed, and the fixes were checked on repositories Mangbo had never seen |
 | Burrow Map alone on 550 PRs of 11 apps | 8 false at first, **0** after fixes |
+| `near-miss-key` and `inverted-guard` on the current code of 20 repositories (about 37,000 files) | **0** false alarms; each catches the real bug fix it was built from |
 | The code just before 7 real bug fixes (recall) | **3 of 7** caught. Of the 4 misses, 2 need installed types and 2 are left alone on purpose |
 
 The full numbers, the method and its limits are in [Accuracy](docs/ACCURACY.md). Every measurement, including failed experiments, is logged (in Korean) in [M0-RESULTS](docs/M0-RESULTS.md).
