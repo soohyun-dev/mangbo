@@ -14,6 +14,7 @@
 | 🐍 땅 경보 | [`discarded-debounce`](#discarded-debounce) | 크리티컬 |
 | 🐍 땅 경보 | [`near-miss-key`](#near-miss-key) | 크리티컬 |
 | 🐍 땅 경보 | [`inverted-guard`](#inverted-guard) | 크리티컬 |
+| 🐍 땅 경보 | [`missing-interpolation`](#missing-interpolation) | 크리티컬 |
 | 🦂 잠복 경보 | [`effect-cleanup`](#effect-cleanup) | 크리티컬 |
 | 🐍 땅 경보 (흐름 점검) | [흐름 점검](burrow-map.md) | 크리티컬 |
 
@@ -187,6 +188,37 @@ return <Text>{formatDistanceToNow(date)}</Text>;
 - 검사가 인자를 둘 이상 받을 때
 
 이 규칙은 모델에 묻지 않습니다. 공개 저장소 21개의 파일 약 37,000개에서 경보를 내지 않았고, umami `af958b6`에서 고친 버그를 잡습니다.
+
+---
+
+## `missing-interpolation`
+
+🐍 문자열에 값을 넣으려던 자리에 변수 이름이 글자로 들어갔습니다. 작은따옴표 속 `fetch('${API_URL}/login')`은 `${API_URL}/login`이라는 주소를 그대로 요청하고, `` `?token=recipientToken` ``은 토큰 대신 `recipientToken`이라는 글자를 보냅니다.
+
+**보는 곳**: 그 자리에서 코드가 볼 수 있는 이름(매개변수, 변수, import, `this.x`, 또는 `window`, `process`, `document`, `location`, `globalThis`, `import.meta`)이 다음 모양으로 글자가 된 곳입니다.
+
+| 모양 | 예 | 고칠 것 |
+|---|---|---|
+| 따옴표 속 `${name}` | `'${API_URL}/api'` | 백틱으로 감싼다 |
+| 템플릿 속 `{name}` | `` `-> {newPhase}` `` | `${newPhase}` |
+| 템플릿 속 단어에 붙은 `$name` | `` `session-$tenantId` `` | `${tenantId}` |
+| 템플릿 속 `\${name}` | `` `<b>\${stats.total}</b>` `` | 역슬래시를 뺀다 |
+| 이미 `${}`를 쓰는 템플릿에서 키 이름을 품은 쿼리 값 | `` `/signed?token=recipientToken` `` | `${recipientToken}` |
+
+```ts
+// 🐍 경보: "${API_URL}/api/login"이라는 주소를 글자 그대로 요청한다
+const res = await fetch('${API_URL}/api/login', { method: "POST" });
+```
+
+**조용한 경우**
+
+- 그 자리에서 보이지 않는 이름일 때(다른 스크립트 파일에서 정의한 전역은 조용합니다)
+- 중괄호가 다른 문법일 때: `{{name}}`, `{name:Type}`, GraphQL `$id`, OData `?$skip`, JSON 스키마 `"$ref"`, JSX `<span>{i}</span>`와 `={value}`, `{projectRoot}/dist` 같은 경로 토큰
+- 태그 템플릿(`` sql`…` ``, `` gql`…` ``)일 때: 저마다 자리표시자 문법이 있습니다
+- 코드를 만드는 문자열일 때: 안쪽 템플릿의 백틱이 있거나, 그 이름을 직접 선언하거나(`const i = …`), 정규식 문자 클래스일 때
+- 쿼리 값이 키의 값이 아니라 필드 이름일 때(`?fields=jobTitle`)
+
+이 규칙은 모델에 묻지 않습니다. 공개 저장소 19개(앱과, Vite·Astro·TanStack Router처럼 코드를 만드는 도구)의 파일 약 99,000개에서 경보를 내지 않았습니다. 이런 버그를 고친 공개 커밋 58개를 검색으로 모아 고치기 직전 코드에 돌려 30개를 잡았고, 놓친 것은 대부분 다른 종류의 버그이거나 다른 파일에서 정의한 이름이었습니다. documenso `38a8279`에서 고친 버그도 잡습니다.
 
 ---
 

@@ -17,6 +17,7 @@ import { detectSwallowedNavigation, findSwallowedNavigationSites } from "./swall
 import { detectDiscardedDebounce, findDiscardedDebounceSites } from "./discardedDebounce.ts";
 import { detectNearMissKeys, findNearMissKeySites } from "./nearMissKey.ts";
 import { detectInvertedGuards, findInvertedGuardSites } from "./invertedGuard.ts";
+import { detectMissingInterpolation, findMissingInterpolationSites } from "./missingInterpolation.ts";
 import { detectUnawaitedPromiseInTry } from "./unawaitedPromiseInTry.ts";
 
 /** 🦅 보안·유출 / 🐍 크래시·손상 / 🦂 잠복(레이스·누수) */
@@ -112,6 +113,12 @@ export const BUILTIN_RULES: Rule[] = [
     alarm: "ground",
     sites: (sourceFile) => findInvertedGuardSites(sourceFile),
     detect: detectWith(detectInvertedGuards),
+  },
+  {
+    id: "missing-interpolation",
+    alarm: "ground",
+    sites: (sourceFile) => findMissingInterpolationSites(sourceFile),
+    detect: detectWith(detectMissingInterpolation),
   },
 ];
 

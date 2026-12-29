@@ -14,6 +14,7 @@ Anything not listed here (style, naming, performance taste, "this would be nicer
 | 🐍 Ground alarm | [`discarded-debounce`](#discarded-debounce) | critical |
 | 🐍 Ground alarm | [`near-miss-key`](#near-miss-key) | critical |
 | 🐍 Ground alarm | [`inverted-guard`](#inverted-guard) | critical |
+| 🐍 Ground alarm | [`missing-interpolation`](#missing-interpolation) | critical |
 | 🦂 Lurking alarm | [`effect-cleanup`](#effect-cleanup) | critical |
 | 🐍 Ground alarm (Burrow Map) | [Burrow Map](burrow-map.md) | critical |
 
@@ -187,6 +188,37 @@ return <Text>{formatDistanceToNow(date)}</Text>;
 - the check takes more than one argument
 
 This rule never asks the model. Over about 37,000 files of 21 public repositories it raised no alarm; it catches the bug fixed in umami `af958b6`.
+
+---
+
+## `missing-interpolation`
+
+🐍 A value was meant to go into a string, but the variable's name went in as text. `fetch('${API_URL}/login')` in single quotes requests the address `${API_URL}/login` literally; `` `?token=recipientToken` `` sends the word `recipientToken` instead of the token.
+
+**Where it looks**: a name the code can see at that spot (a parameter, a variable, an import, `this.x`, or `window`, `process`, `document`, `location`, `globalThis`, `import.meta`) written as text in one of these forms:
+
+| Form | Example | Fix |
+|---|---|---|
+| `${name}` inside quotes | `'${API_URL}/api'` | use backticks |
+| `{name}` in a template | `` `-> {newPhase}` `` | `${newPhase}` |
+| `$name` stuck to a word in a template | `` `session-$tenantId` `` | `${tenantId}` |
+| `\${name}` in a template | `` `<b>\${stats.total}</b>` `` | remove the backslash |
+| a query value naming its key, in a template that already uses `${}` | `` `/signed?token=recipientToken` `` | `${recipientToken}` |
+
+```ts
+// 🐍 alarm: the request goes to the literal address "${API_URL}/api/login"
+const res = await fetch('${API_URL}/api/login', { method: "POST" });
+```
+
+**Stays quiet when**
+
+- the name is not visible at that spot (a global defined in another script stays quiet)
+- the braces belong to another syntax: `{{name}}`, `{name:Type}`, GraphQL `$id`, OData `?$skip`, JSON Schema `"$ref"`, JSX `<span>{i}</span>` and `={value}`, path tokens such as `{projectRoot}/dist`
+- the template is tagged (`` sql`…` ``, `` gql`…` ``), which has its own placeholders
+- the string is code being generated: it contains a nested template's backtick, declares the name itself (`const i = …`), or is a regular-expression character class
+- a query value is a field name rather than the key's value (`?fields=jobTitle`)
+
+This rule never asks the model. Over about 99,000 files of 19 public repositories (apps, and code-generating tools such as Vite, Astro and TanStack Router) it raised no alarm. On the code just before 58 public commits found by searching for fixes of this kind, it caught 30; most of the misses were other bugs, or names defined in another file. It also catches the bug fixed in documenso `38a8279`.
 
 ---
 
